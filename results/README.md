@@ -11,7 +11,9 @@
 
 历史自适应 F 组用的是端点相对 L2 差异。B/C 由提交 `af270ee` 生成，固定 Euler 1 步和种子 `2025`。C 组以余弦相似度做 softmax，温度为 `0.1`。相应的配置与命令见[试跑说明](../docs/style-fusion-ablation.md)。
 
-三组正式原始预测保存在服务器 `107` 的 `/data/wang/XuanyiLi/Results/`。每个实验目录的 `predictions/` 下有 800 张图和 2,400 份 CLIP 特征。
+三组正式原始预测已发布到 [D/E/F 原始结果 Release](https://github.com/LynncX/scflow-style-lab/releases/tag/scflow-def-raw-2026-12-04)。D/E 各提供 8 个 ZIP 分包。F 提供 800 条独立原始记录与恢复脚本，复用与 D 逐字节一致的 800 张图和 2,400 份 CLIP 向量。GitHub 的 19 个附件均已核对 SHA256。
+
+服务器原件保存在 `107` 的 `/data/wang/XuanyiLi/Results/`。每个实验目录的 `predictions/` 下有 800 张图和 2,400 份 CLIP 特征。
 
 - D 对应 `scflow_coco_wikiart_v1_1step_512`
 - E 对应 `scflow_coco_wikiart_v1_4step_512`
