@@ -1,0 +1,87 @@
+{
+  "settings": {
+    "seed": 2025,
+    "integrator": "fixed_euler",
+    "nfe": 1,
+    "resolution": [
+      512,
+      512
+    ],
+    "style_references_per_sample": 1
+  },
+  "benchmark": "/data/wang/XuanyiLi/Data/benchmark/coco_wikiart_v1/manifest.jsonl",
+  "performance": {
+    "samples": 800,
+    "cold_samples": 4,
+    "nfe": 1,
+    "flow_ms": {
+      "mean": 16.40886705776211,
+      "median": 10.096186539158225,
+      "p95": 32.21827594097704,
+      "max": 290.9851090516895
+    },
+    "decode_ms": {
+      "mean": 7561.7518228519475,
+      "median": 6268.845966085792,
+      "p95": 12227.139622194227,
+      "max": 16389.013603096828
+    },
+    "end_to_end_ms": {
+      "mean": 12036.31343899644,
+      "median": 8137.359844520688,
+      "p95": 20626.49784820338,
+      "max": 671275.4565449432
+    },
+    "steady_end_to_end_ms": {
+      "mean": 10755.867877781178,
+      "median": 8130.772310076281,
+      "p95": 18249.092734302394,
+      "max": 49453.97799392231
+    },
+    "peak_allocated_mib": {
+      "mean": 3497.09310546875,
+      "median": 3497.07763671875,
+      "p95": 3497.08623046875,
+      "max": 3499.03076171875
+    },
+    "gpu_sample_seconds": 9629.050751197152,
+    "timing_by_encoding_mode": {
+      "cached_108_inputs": {
+        "samples": 760,
+        "mean": 9444.335916322214,
+        "median": 7840.285506565124,
+        "p95": 15390.409192885269,
+        "max": 20085.13829205185
+      },
+      "on_demand": {
+        "samples": 36,
+        "mean": 38443.764841914846,
+        "median": 37426.277181482874,
+        "p95": 48194.90653119283,
+        "max": 49453.97799392231
+      }
+    },
+    "started_utc": "2026-11-19T00:49:19+00:00",
+    "generation_finished_utc": "2026-11-19T02:21:04.056380+00:00",
+    "wall_seconds": 5505.05638,
+    "gpu_counts": {
+      "0": 400,
+      "1": 400
+    }
+  },
+  "quality": {
+    "artfid": 35.496477034127764,
+    "style_fid": 18.575621027919183,
+    "lpips_alex": 0.813300174921751,
+    "dinov2_vits14_cosine": 0.27480944991111755,
+    "style_top1_accuracy": 0.22625,
+    "independent_references": 648,
+    "definitions": {
+      "artfid": "Finite-sample ArtFID. Art Inception checkpoint, official RGB ToTensor pass on 512px center-crops, LPIPS-Alex, and equivalent sample-space SVD for FID.",
+      "lpips": "ArtFID's LPIPS-Alex using Content↔Generated manifest pairs, 512px center crops.",
+      "dinov2": "Cosine similarity of L2-normalized DINOv2 ViT-S/14 CLS vectors. Short edge 256, center-crop 224, ImageNet normalization.",
+      "style_top1": "Nearest cosine centroid of Art-Inception vectors from the eight independent WikiArt style classes.",
+      "unavailable": "Paired target CLIP MSE/cosine require ground-truth stylized embeddings; COCO×WikiArt has reference images and no paired targets. Representation disentanglement is a different protocol."
+    }
+  }
+}

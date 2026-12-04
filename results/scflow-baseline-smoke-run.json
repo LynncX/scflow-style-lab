@@ -1,0 +1,37 @@
+{
+  "run_name": "baseline_scflow_1step",
+  "backend": "scflow",
+  "config": {
+    "run_name": "baseline_scflow_1step",
+    "backend": "scflow",
+    "seed": 2025,
+    "manifest": "manifests/example_scflow.jsonl",
+    "out_root": "runs",
+    "num_steps": 1,
+    "save_images": true,
+    "scflow": {
+      "config": "third_party/scflow_pkg/inference.yaml",
+      "ckpt": "ckpts/scflow_last.ckpt",
+      "unclip_ckpt": "ckpts/sd21-unclip-l.ckpt",
+      "model_type": "scflow"
+    }
+  },
+  "created_at": "2026-11-18T15:01:58.752131+00:00",
+  "samples": [
+    {
+      "sample_id": "cubism_02316_drip_09728",
+      "backend": "scflow",
+      "content_path": "assets/image_samples/cubism_02316.png",
+      "style_path": "assets/image_samples/drip_09728.png",
+      "nfe": 1,
+      "timing_ms": {
+        "feature_ms": 319.75831207819283,
+        "decode_ms": 21949.27608105354
+      },
+      "peak_vram_mb": 6981.599609375,
+      "image_path": "/home/wang/XuanyiLi/scflow-style-lab/runs/baseline_1step/predictions/cubism_02316_drip_09728/cubism_02316_drip_09728.png",
+      "total_ms": 194184.05564385466,
+      "status": "ok"
+    }
+  ]
+}
