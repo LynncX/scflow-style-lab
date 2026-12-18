@@ -2,6 +2,10 @@
 
 课程设计 baseline：单参考、固定 1 步 Flow Matching 风格迁移。本地用 mock 验流程，服务器用 SCFlow 权重跑 GPU。
 
+## 107 服务器实验记录
+
+[2026-12-18 主实验、消融与校园展示](results/server107-2026-12-18/README.md)覆盖 4,240 个样本。A5 在 COCO × WikiArt 的 800 对样本上取得 ArtFID 21.972、LPIPS 0.3915、Style Top-1 15.50%。[比较表](results/server107-2026-12-18/comparison.csv)同时列出历史 D、E 单参考基线与本轮三参考方案。
+
 ## 本地检查
 
 ```bash

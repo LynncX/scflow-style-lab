@@ -1,0 +1,227 @@
+{
+  "method": "csu30_x_8styles_ours",
+  "commit": "8fd7494ab7147a24a3abbbf8fa36d8a8109c1c29",
+  "official_evaluator": "__BASELINE_ROOT__/runs/setup/fixed4_benchmark/evaluate.py",
+  "evaluator_sha256": "3a76b577062710df21f63d972ddd46ec9d3f9763cd976c93bc7cfa5735cc78e6",
+  "pilot": false,
+  "benchmark": "dataset/csu_campus_v1/manifests/csu_core30_x_8styles_server107.jsonl",
+  "manifest_sha256": "0c2df21c82abbaeb0e9ddc0490f901366aab2732952251cf62715249917ab586",
+  "cohort": "reconstructed_csu30",
+  "settings": {
+    "seed": 2025,
+    "integrator": "midpoint",
+    "nfe": 4,
+    "resolution": [
+      512,
+      512
+    ],
+    "style_references_per_sample": 3
+  },
+  "config": {
+    "run_name": "scflow_optimized_csu30",
+    "backend": "scflow",
+    "seed": 2025,
+    "image_size": 512,
+    "manifest": "dataset/csu_campus_v1/manifests/csu_core30_x_8styles_server107.jsonl",
+    "out_root": "runs",
+    "num_steps": 2,
+    "save_images": true,
+    "scflow": {
+      "config": "third_party/scflow_pkg/inference.yaml",
+      "ckpt": "ckpts/scflow_last.ckpt",
+      "unclip_ckpt": "ckpts/sd21-unclip-l.ckpt",
+      "model_type": "scflow",
+      "ode_method": "midpoint",
+      "style_fusion": "content_aware",
+      "style_temperature": 0.05,
+      "style_content_weight": 0.5,
+      "style_norm_preserve": true,
+      "endpoint_pool": "slerp",
+      "ortho_style_alpha": 0.4,
+      "decoder_sampler": "ddim",
+      "use_ddim_inv": true,
+      "ddim_steps": 25,
+      "cfg_scale": 6.2,
+      "prompt": "",
+      "negative_prompt": "photograph, photorealistic, raw photo, blurry, distorted, watermark",
+      "sdedit_strength": 0.6,
+      "stage_offload": false
+    }
+  },
+  "performance": {
+    "samples": 240,
+    "cold_samples": 2,
+    "nfe": 4,
+    "flow_ms": {
+      "mean": 35.20818887433658,
+      "median": 33.74023828655481,
+      "p95": 50.15826094895601,
+      "max": 98.36018178611994
+    },
+    "decode_ms": {
+      "mean": 5475.219988725924,
+      "median": 5406.69160336256,
+      "p95": 6613.637456810101,
+      "max": 10141.345703043044
+    },
+    "end_to_end_ms": {
+      "mean": 7498.348647293945,
+      "median": 7092.631288804114,
+      "p95": 8422.618475742638,
+      "max": 76748.57325851917
+    },
+    "steady_end_to_end_ms": {
+      "mean": 7049.389642585038,
+      "median": 7078.642187640071,
+      "p95": 8391.566858906299,
+      "max": 9080.277695320547
+    },
+    "peak_allocated_mib": {
+      "mean": 8298.34666748047,
+      "median": 8298.50244140625,
+      "p95": 8298.50244140625,
+      "max": 8298.50244140625
+    },
+    "gpu_sample_seconds": 1799.6036753505468,
+    "timing_by_encoding_mode": {
+      "cached_clip_per_gpu": {
+        "samples": 238,
+        "mean": 7049.389642585038,
+        "median": 7078.642187640071,
+        "p95": 8391.566858906299,
+        "max": 9080.277695320547
+      }
+    },
+    "gpu_counts": {
+      "0": 120,
+      "1": 120
+    },
+    "total_ms": {
+      "mean": 7498.348647293945,
+      "median": 7092.631288804114,
+      "p95": 8422.618475742638,
+      "max": 76748.57325851917
+    },
+    "peak_vram_mb": {
+      "mean": 8298.34666748047,
+      "median": 8298.50244140625,
+      "p95": 8298.50244140625,
+      "max": 8298.50244140625
+    }
+  },
+  "quality": {
+    "artfid": 26.73362401300767,
+    "style_fid": 17.69981351297283,
+    "lpips_alex": 0.4296198191742102,
+    "dinov2_vits14_cosine": 0.3989091217517853,
+    "style_top1_accuracy": 0.225,
+    "independent_references": 648,
+    "definitions": {
+      "artfid": "Finite-sample ArtFID. Art Inception checkpoint, official RGB ToTensor pass on 512px center-crops, LPIPS-Alex, and equivalent sample-space SVD for FID.",
+      "lpips": "ArtFID's LPIPS-Alex using Content↔Generated manifest pairs, 512px center crops.",
+      "dinov2": "Cosine similarity of L2-normalized DINOv2 ViT-S/14 CLS vectors. Short edge 256, center-crop 224, ImageNet normalization.",
+      "style_top1": "Nearest cosine centroid of Art-Inception vectors from the eight independent WikiArt style classes.",
+      "unavailable": "Paired target CLIP MSE/cosine require ground-truth stylized embeddings; COCO×WikiArt has reference images and no paired targets. Representation disentanglement is a different protocol.",
+      "style_top3": "Additional metric using the same eight normalized Art-Inception centroids as official Top-1. Verified Top-1 matches on every row."
+    },
+    "style_top3_accuracy": 0.5083333333333333
+  },
+  "per_style": [
+    {
+      "style": "Art_Nouveau",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 25.15845474679012,
+      "lpips_alex": 0.4390755941470464,
+      "dinov2_vits14_cosine": 0.40351995825767517,
+      "style_top1_accuracy": 0.43333333333333335,
+      "style_top3_accuracy": 1.0,
+      "predicted_total": 73,
+      "predicted_share": 0.30416666666666664
+    },
+    {
+      "style": "Baroque",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 29.13410384020561,
+      "lpips_alex": 0.39374456703662875,
+      "dinov2_vits14_cosine": 0.4879553020000458,
+      "style_top1_accuracy": 0.0,
+      "style_top3_accuracy": 0.0,
+      "predicted_total": 0,
+      "predicted_share": 0.0
+    },
+    {
+      "style": "Cubism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 24.406849421348163,
+      "lpips_alex": 0.46379248301188153,
+      "dinov2_vits14_cosine": 0.3696855306625366,
+      "style_top1_accuracy": 0.03333333333333333,
+      "style_top3_accuracy": 0.8666666666666667,
+      "predicted_total": 7,
+      "predicted_share": 0.029166666666666667
+    },
+    {
+      "style": "Expressionism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 19.28636616431121,
+      "lpips_alex": 0.4393285175164541,
+      "dinov2_vits14_cosine": 0.3445187211036682,
+      "style_top1_accuracy": 0.8333333333333334,
+      "style_top3_accuracy": 1.0,
+      "predicted_total": 137,
+      "predicted_share": 0.5708333333333333
+    },
+    {
+      "style": "Impressionism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 24.11924739977254,
+      "lpips_alex": 0.42326821287473043,
+      "dinov2_vits14_cosine": 0.37525805830955505,
+      "style_top1_accuracy": 0.06666666666666667,
+      "style_top3_accuracy": 0.13333333333333333,
+      "predicted_total": 2,
+      "predicted_share": 0.008333333333333333
+    },
+    {
+      "style": "Post_Impressionism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 25.393643917313916,
+      "lpips_alex": 0.42799635728200275,
+      "dinov2_vits14_cosine": 0.3549083471298218,
+      "style_top1_accuracy": 0.0,
+      "style_top3_accuracy": 0.16666666666666666,
+      "predicted_total": 1,
+      "predicted_share": 0.004166666666666667
+    },
+    {
+      "style": "Realism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 28.160119577373507,
+      "lpips_alex": 0.42355967859427135,
+      "dinov2_vits14_cosine": 0.4120292365550995,
+      "style_top1_accuracy": 0.03333333333333333,
+      "style_top3_accuracy": 0.23333333333333334,
+      "predicted_total": 4,
+      "predicted_share": 0.016666666666666666
+    },
+    {
+      "style": "Romanticism",
+      "generated": 30,
+      "references": 81,
+      "style_fid": 26.01195832366202,
+      "lpips_alex": 0.4261931429306666,
+      "dinov2_vits14_cosine": 0.44339805841445923,
+      "style_top1_accuracy": 0.4,
+      "style_top3_accuracy": 0.6666666666666666,
+      "predicted_total": 16,
+      "predicted_share": 0.06666666666666667
+    }
+  ]
+}

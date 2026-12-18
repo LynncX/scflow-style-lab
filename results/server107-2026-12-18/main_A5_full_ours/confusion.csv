@@ -1,0 +1,9 @@
+﻿style,Art_Nouveau,Baroque,Cubism,Expressionism,Impressionism,Post_Impressionism,Realism,Romanticism
+Art_Nouveau,25,0,10,65,0,0,0,0
+Baroque,39,0,9,48,0,1,1,2
+Cubism,31,0,8,60,0,0,0,1
+Expressionism,13,0,6,80,0,0,0,1
+Impressionism,18,0,5,70,2,3,1,1
+Post_Impressionism,12,0,5,80,0,2,1,0
+Realism,21,0,3,71,0,3,2,0
+Romanticism,67,0,3,25,0,0,0,5
