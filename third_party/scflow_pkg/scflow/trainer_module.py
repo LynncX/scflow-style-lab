@@ -1,6 +1,7 @@
-from PIL import Image
+from PIL import Image, ImageOps
 from tqdm import trange
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch import Tensor
@@ -15,6 +16,7 @@ from torch.optim.lr_scheduler import ReduceLROnPlateau
 from scflow.ema import EMA
 from scflow.helpers import instantiate_from_config
 from scflow.ldm.models.diffusion.ddim import DDIMSampler
+from scflow.ldm.models.diffusion.dpm_solver import DPMSolverSampler
 
 
 
@@ -39,7 +41,7 @@ def tensor_to_pil(unclip_samples, size=(256,256)):
 # for unclip visual
 def load_model_from_config(config, ckpt, verbose=False, vae_sd=None):
     print(f"Loading model from {ckpt}")
-    pl_sd = torch.load(ckpt, map_location="cpu")
+    pl_sd = torch.load(ckpt, map_location="cpu", mmap=True)
     msg = None
     if "global_step" in pl_sd:
         msg = f"This is global step {pl_sd['global_step']}. "
@@ -51,6 +53,19 @@ def load_model_from_config(config, ckpt, verbose=False, vae_sd=None):
         for k in sd.keys():
             if "first_stage" in k:
                 sd[k] = vae_sd[k[len("first_stage_model."):]]
+
+    # If checkpoint already stores cond_stage_model weights (e.g. sd21-unclip-l.ckpt),
+    # skip redundant multi-GB OpenCLIP Hub download during skeleton instantiation.
+    cond_cfg = config.model.params.get("cond_stage_config", None)
+    if (
+        cond_cfg is not None
+        and str(cond_cfg.get("target", "")).endswith("FrozenOpenCLIPEmbedder")
+        and any(k.startswith("cond_stage_model.model.") for k in sd.keys())
+    ):
+        OmegaConf.set_struct(config, False)
+        if "params" not in config.model.params.cond_stage_config or config.model.params.cond_stage_config.params is None:
+            config.model.params.cond_stage_config.params = {}
+        config.model.params.cond_stage_config.params.version = None
 
     model = instantiate_from_config(config.model)
     m, u = model.load_state_dict(sd, strict=False)
@@ -207,10 +222,10 @@ class TrainerModuleSCFlow(LightningModule):
 
         return loss
     
-    def predict_forward(self, clip_emb, **kwargs):
+    def predict_forward(self, clip_emb, ode_method="euler", **kwargs):
         """ predict the predict emb from the source clip emb"""
         val_step_num = self.val_step_num
-        ode_kwargs = dict(options=dict(step_size=1./val_step_num))
+        ode_kwargs = dict(method=ode_method, options=dict(step_size=1./val_step_num))
         x_source = clip_emb
         n_intermediates = self.n_intermediates
         clip_pred = self.model.decode(z=x_source, ode_kwargs=ode_kwargs, n_intermediates=n_intermediates,**kwargs)
@@ -270,6 +285,31 @@ class TrainerModuleSCFlow(LightningModule):
         return adm_cond, adm_uc
 
     @torch.no_grad()
+    def _encode_content_latent(self, content_image_path, H, W, device):
+        with Image.open(content_image_path) as raw:
+            img = ImageOps.exif_transpose(raw).convert("RGB")
+            img = ImageOps.fit(img, (W, H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+            arr = np.asarray(img, dtype=np.float32) / 127.5 - 1.0
+        tensor = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device)
+        encoder_posterior = self.unclip_model.encode_first_stage(tensor)
+        return self.unclip_model.get_first_stage_encoding(encoder_posterior).detach()
+
+    @staticmethod
+    def _blend_latent_adain(zc, zs, beta: float):
+        """Partially transfer 4-channel global mean/std statistics from style latent to content latent."""
+        beta_f = float(beta)
+        if beta_f <= 0.0:
+            return zc
+        zc_f = zc.float()
+        zs_f = zs.float()
+        mc = zc_f.mean(dim=(2, 3), keepdim=True)
+        sc = zc_f.std(dim=(2, 3), keepdim=True).clamp_min(1e-6)
+        ms = zs_f.mean(dim=(2, 3), keepdim=True)
+        ss = zs_f.std(dim=(2, 3), keepdim=True).clamp_min(1e-6)
+        z_adain = ((zc_f - mc) / sc) * ss + ms
+        return ((1.0 - beta_f) * zc_f + beta_f * z_adain).to(zc.dtype)
+
+    @torch.no_grad()
     def unclip_sample(self, clip_emb,
                     n_runs=1,
                     H=768,
@@ -281,16 +321,28 @@ class TrainerModuleSCFlow(LightningModule):
                     noise_level=0,
                     unormalize=False,
                     callback=None,
+                    prompt="detailed, high-quality, 4k",
                     negative_prompt="",
+                    sampler_type="ddim",
+                    content_image_path=None,
+                    style_image_path=None,
+                    sdedit_strength=1.0,
+                    latent_adain_beta=0.0,
+                    cfg_rescale=0.0,
+                    cfg_schedule="constant",
+                    ddim_eta=0.0,
+                    neg_content_adm=0.0,
+                    adm_uc_mode="full",
+                    content_clip_emb=None,
+                    use_ddim_inv=False,
                     device=None):
 
         sampling_device = self.device if device is None else device
         unclip = self.unclip_model
         if device is None:
-            unclip.to(sampling_device)
+            if unclip.device != sampling_device:
+                unclip.to(sampling_device)
         else:
-            # Move the diffusion schedule and noise augmentor without moving the
-            # encoder, denoiser, or VAE. Each stage loads its own weights below.
             if unclip.device != sampling_device:
                 stage_names = ("embedder", "model", "cond_stage_model", "first_stage_model")
                 stages = {name: getattr(unclip, name) for name in stage_names}
@@ -305,25 +357,59 @@ class TrainerModuleSCFlow(LightningModule):
             unclip.model.cpu()
             unclip.first_stage_model.cpu()
         self.sampler.device = sampling_device
-        
-        
+
         # noise level: https://github.com/Stability-AI/stablediffusion/blob/main/doc/UNCLIP.MD
         if unormalize:
-            # make sure to unormalize the clip_emb * scale_factor  back before passing to the unclip model
-            adm_cond, adm_uc = self.make_conditionings_from_embedding(clip_emb*self.scale_factor, noise=noise_level)
+            # make sure to unormalize the clip_emb * scale_factor back before passing to the unclip model
+            adm_cond, adm_uc = self.make_conditionings_from_embedding(clip_emb*self.scale_factor, noise=int(noise_level))
         else:
-            adm_cond, adm_uc = self.make_conditionings_from_embedding(clip_emb, noise=noise_level)
+            adm_cond, adm_uc = self.make_conditionings_from_embedding(clip_emb, noise=int(noise_level))
+
+        if float(neg_content_adm) > 0.0 and content_clip_emb is not None:
+            # Fork RNG so constructing adm_uc never shifts downstream SDEdit stochastic_encode noise
+            rng_devices = [sampling_device] if sampling_device.type == "cuda" else []
+            with torch.random.fork_rng(devices=rng_devices):
+                c_emb_in = content_clip_emb * self.scale_factor if unormalize else content_clip_emb
+                adm_content, _ = self.make_conditionings_from_embedding(c_emb_in, noise=int(noise_level))
+            g = float(neg_content_adm)
+            if adm_uc_mode == "clip_only":
+                adm_uc = torch.zeros_like(adm_content)
+                adm_uc[:, :768] = g * adm_content[:, :768]
+            elif adm_uc_mode == "noise_only":
+                adm_uc = torch.zeros_like(adm_content)
+                adm_uc[:, 768:] = g * adm_content[:, 768:]
+            elif adm_uc_mode == "keep_noise":
+                adm_uc = adm_content.clone()
+                adm_uc[:, :768] = g * adm_content[:, :768]
+            else:
+                adm_uc = g * adm_content
 
         batch_size = adm_cond.shape[0]
-        latent_shape = [C, H // f, W // f]    
+        latent_shape = [C, H // f, W // f]
 
-        # repeat prompts to match batch size (but same prompts)   
-        prompts = batch_size * ["detailed, high-quality, 4k"]
+        use_sdedit = content_image_path is not None and 0.0 < float(sdedit_strength) < 1.0
+        z0 = None
+        if use_sdedit:
+            if device is not None:
+                self.unclip_model.first_stage_model.to(sampling_device)
+            with autocast("cuda", enabled=sampling_device.type == "cuda"):
+                z0 = self._encode_content_latent(content_image_path, H, W, sampling_device)
+                if float(latent_adain_beta) > 0.0 and style_image_path is not None:
+                    rng_devices = [sampling_device] if sampling_device.type == "cuda" else []
+                    with torch.random.fork_rng(devices=rng_devices):
+                        zs = self._encode_content_latent(style_image_path, H, W, sampling_device)
+                    z0 = self._blend_latent_adain(z0, zs, float(latent_adain_beta))
+            if z0.shape[0] != batch_size:
+                z0 = z0.repeat(batch_size, 1, 1, 1)
+            if device is not None:
+                self.unclip_model.first_stage_model.cpu()
+
+        prompts = batch_size * [prompt]
 
         for _ in trange(n_runs, desc="Sampling"):
             if device is not None:
-                self.unclip_model.cond_stage_model.to(device)
-            with autocast("cuda"):
+                self.unclip_model.cond_stage_model.to(sampling_device)
+            with autocast("cuda", enabled=sampling_device.type == "cuda"):
                 uc = self.unclip_model.get_learned_conditioning(batch_size * [negative_prompt])
                 c = self.unclip_model.get_learned_conditioning(prompts)
             if adm_uc is None:
@@ -332,42 +418,141 @@ class TrainerModuleSCFlow(LightningModule):
             uc = {"c_crossattn": [uc], "c_adm": adm_uc}
             if device is not None:
                 self.unclip_model.cond_stage_model.cpu()
-                self.unclip_model.model.to(device)
-            with autocast("cuda", cache_enabled=device is None), self.unclip_model.ema_scope():
-                samples_ddim, _ = self.sampler.sample(
-                    S=ddim_steps,
-                    batch_size=batch_size,
-                    shape=latent_shape,
-                    verbose=False,
-                    conditioning=c,
-                    unconditional_guidance_scale=scale,
-                    unconditional_conditioning=uc,
-                    eta=0.0,
-                    x_T=None,
-                    callback=callback,
-                    ucg_schedule=None,
-                )
+                self.unclip_model.model.to(sampling_device)
+
+            with autocast("cuda", enabled=sampling_device.type == "cuda", cache_enabled=device is None), self.unclip_model.ema_scope():
+                if sampler_type == "dpm_solver":
+                    dpm_sampler = DPMSolverSampler(self.unclip_model, device=sampling_device)
+                    if use_sdedit:
+                        z_enc = dpm_sampler.stochastic_encode(z0, t_start=float(sdedit_strength))
+                        eff_steps = max(5, int(round(ddim_steps * float(sdedit_strength))))
+                        samples_ddim, _ = dpm_sampler.sample(
+                            S=eff_steps,
+                            batch_size=batch_size,
+                            shape=latent_shape,
+                            verbose=False,
+                            conditioning=c,
+                            unconditional_guidance_scale=scale,
+                            unconditional_conditioning=uc,
+                            x_T=z_enc,
+                            t_start=float(sdedit_strength),
+                        )
+                    else:
+                        samples_ddim, _ = dpm_sampler.sample(
+                            S=ddim_steps,
+                            batch_size=batch_size,
+                            shape=latent_shape,
+                            verbose=False,
+                            conditioning=c,
+                            unconditional_guidance_scale=scale,
+                            unconditional_conditioning=uc,
+                            x_T=None,
+                        )
+                elif sampler_type == "ddim":
+                    if use_sdedit:
+                        self.sampler.make_schedule(ddim_num_steps=ddim_steps, ddim_eta=float(ddim_eta), verbose=False)
+                        t_enc = max(1, min(ddim_steps - 1, int(round(float(sdedit_strength) * ddim_steps))))
+                        if bool(use_ddim_inv):
+                            # Deterministic DDIM inversion conditioned on unconditional or content ADM
+                            inv_c = uc
+                            z_enc, _ = self.sampler.encode(z0, inv_c, t_enc)
+                        else:
+                            t_tensor = torch.full((batch_size,), t_enc - 1, device=sampling_device, dtype=torch.long)
+                            z_enc = self.sampler.stochastic_encode(z0, t_tensor)
+                        samples_ddim = self.sampler.decode(
+                            z_enc,
+                            c,
+                            t_start=t_enc,
+                            unconditional_guidance_scale=scale,
+                            unconditional_conditioning=uc,
+                            callback=callback,
+                            cfg_rescale=float(cfg_rescale),
+                            cfg_schedule=str(cfg_schedule),
+                        )
+                    else:
+                        samples_ddim, _ = self.sampler.sample(
+                            S=ddim_steps,
+                            batch_size=batch_size,
+                            shape=latent_shape,
+                            verbose=False,
+                            conditioning=c,
+                            unconditional_guidance_scale=scale,
+                            unconditional_conditioning=uc,
+                            eta=0.0,
+                            x_T=None,
+                            callback=callback,
+                            ucg_schedule=None,
+                        )
+                else:
+                    raise ValueError(f"Unsupported sampler_type: {sampler_type!r}")
+
             if device is not None:
-                # Keep only the VAE and its inputs on the GPU during image decoding.
                 self.unclip_model.model.cpu()
-                self.unclip_model.first_stage_model.to(device)
-            with autocast("cuda"):
+                self.unclip_model.first_stage_model.to(sampling_device)
+            with autocast("cuda", enabled=sampling_device.type == "cuda"):
                 unclip_samples = self.unclip_model.decode_first_stage(samples_ddim)
             if device is not None:
                 self.unclip_model.first_stage_model.cpu()
 
         return unclip_samples
 
-    def get_sample_to_vis(self, clip_pred, path=None, save=True, device=None, output_size=None):
-        if clip_pred.ndim==3:
-            # elimninate the 1dim
+    def get_sample_to_vis(
+        self,
+        clip_pred,
+        path=None,
+        save=True,
+        device=None,
+        output_size=None,
+        ddim_steps=40,
+        scale=10.0,
+        noise_level=0,
+        prompt="detailed, high-quality, 4k",
+        negative_prompt="",
+        sampler_type="ddim",
+        content_image_path=None,
+        style_image_path=None,
+        sdedit_strength=1.0,
+        latent_adain_beta=0.0,
+        cfg_rescale=0.0,
+        cfg_schedule="constant",
+        ddim_eta=0.0,
+        neg_content_adm=0.0,
+        adm_uc_mode="full",
+        content_clip_emb=None,
+        use_ddim_inv=False,
+    ):
+        if clip_pred.ndim == 3:
+            # eliminate the 1dim
             clip_pred = clip_pred.squeeze(1)
+        if content_clip_emb is not None and content_clip_emb.ndim == 3:
+            content_clip_emb = content_clip_emb.squeeze(1)
 
-        # scale predicted value back to correct scale
-        dimensions = {} if output_size is None else {"H": output_size, "W": output_size}
-        fake_ims = self.unclip_sample(clip_pred, ddim_steps=40, unormalize=False,
-                                      device=device, **dimensions)
-        pil_img = tensor_to_pil(fake_ims, size=(output_size, output_size)) if output_size else tensor_to_pil(fake_ims)
+        dimensions = {} if output_size is None else {"H": int(output_size), "W": int(output_size)}
+        fake_ims = self.unclip_sample(
+            clip_pred,
+            ddim_steps=int(ddim_steps),
+            scale=float(scale),
+            noise_level=int(noise_level),
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            sampler_type=sampler_type,
+            content_image_path=content_image_path,
+            style_image_path=style_image_path,
+            sdedit_strength=float(sdedit_strength),
+            latent_adain_beta=float(latent_adain_beta),
+            cfg_rescale=float(cfg_rescale),
+            cfg_schedule=str(cfg_schedule),
+            ddim_eta=float(ddim_eta),
+            neg_content_adm=float(neg_content_adm),
+            adm_uc_mode=str(adm_uc_mode),
+            content_clip_emb=content_clip_emb,
+            use_ddim_inv=bool(use_ddim_inv),
+            unormalize=False,
+            device=device,
+            **dimensions,
+        )
+        size = (int(output_size), int(output_size)) if output_size else (256, 256)
+        pil_img = tensor_to_pil(fake_ims, size=size)
         if save:
             pil_img.save(path)
 

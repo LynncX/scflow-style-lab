@@ -1,0 +1,33 @@
+# Optimized SCFlow main method on the CSU 30-image core campus dataset (30 x 8 = 240 pairs)
+# For 8-pair quick smoke validation before the full 240-pair run, override:
+#   --set manifest=dataset/csu_campus_v1/manifests/csu_smoke8_server107.jsonl
+
+run_name: scflow_optimized_csu30
+backend: scflow
+seed: 2025
+image_size: 512
+manifest: dataset/csu_campus_v1/manifests/csu_core30_x_8styles_server107.jsonl
+out_root: runs
+num_steps: 2
+save_images: true
+
+scflow:
+  config: third_party/scflow_pkg/inference.yaml
+  ckpt: ckpts/scflow_last.ckpt
+  unclip_ckpt: ckpts/sd21-unclip-l.ckpt
+  model_type: scflow
+  ode_method: midpoint
+  style_fusion: content_aware
+  style_temperature: 0.05
+  style_content_weight: 0.5
+  style_norm_preserve: true
+  endpoint_pool: slerp
+  ortho_style_alpha: 0.40
+  decoder_sampler: ddim
+  use_ddim_inv: true
+  ddim_steps: 25
+  cfg_scale: 6.2
+  prompt: ""
+  negative_prompt: "photograph, photorealistic, raw photo, blurry, distorted, watermark"
+  sdedit_strength: 0.60
+  stage_offload: true

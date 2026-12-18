@@ -182,7 +182,7 @@ class DDIMSampler(object):
     def p_sample_ddim(self, x, c, t, index, repeat_noise=False, use_original_steps=False, quantize_denoised=False,
                       temperature=1., noise_dropout=0., score_corrector=None, corrector_kwargs=None,
                       unconditional_guidance_scale=1., unconditional_conditioning=None,
-                      dynamic_threshold=None):
+                      dynamic_threshold=None, cfg_rescale=0.0):
         b, *_, device = *x.shape, x.device
 
         if unconditional_conditioning is None or unconditional_guidance_scale == 1.:
@@ -211,6 +211,14 @@ class DDIMSampler(object):
                 c_in = torch.cat([unconditional_conditioning, c])
             model_uncond, model_t = self.model.apply_model(x_in, t_in, c_in).chunk(2)
             model_output = model_uncond + unconditional_guidance_scale * (model_t - model_uncond)
+            if cfg_rescale and float(cfg_rescale) > 0.0:
+                # Lin et al. (2024) CFG rescaling to prevent v-prediction over-saturation / exposure drift
+                std_pos = model_t.float().std(dim=tuple(range(1, model_t.ndim)), keepdim=True).clamp_min(1e-8)
+                std_cfg = model_output.float().std(dim=tuple(range(1, model_output.ndim)), keepdim=True).clamp_min(1e-8)
+                factor = (std_pos / std_cfg).to(model_output.dtype)
+                rescaled = model_output * factor
+                phi = float(cfg_rescale)
+                model_output = phi * rescaled + (1.0 - phi) * model_output
 
         if self.model.parameterization == "v":
             e_t = self.model.predict_eps_from_z_and_v(x, t, model_output)
@@ -260,25 +268,32 @@ class DDIMSampler(object):
         num_steps = t_enc
 
         if use_original_steps:
-            alphas_next = self.alphas_cumprod[:num_steps]
-            alphas = self.alphas_cumprod_prev[:num_steps]
+            alphas_next = self.alphas_cumprod[:num_steps].to(x0.device)
+            alphas = self.alphas_cumprod_prev[:num_steps].to(x0.device)
+            enc_timesteps = list(range(num_steps))
         else:
-            alphas_next = self.ddim_alphas[:num_steps]
-            alphas = torch.tensor(self.ddim_alphas_prev[:num_steps])
+            alphas_next = self.ddim_alphas[:num_steps].to(x0.device)
+            alphas = torch.tensor(self.ddim_alphas_prev[:num_steps], device=x0.device, dtype=alphas_next.dtype)
+            enc_timesteps = self.ddim_timesteps[:num_steps]
 
         x_next = x0
         intermediates = []
         inter_steps = []
         for i in tqdm(range(num_steps), desc='Encoding Image'):
-            t = torch.full((x0.shape[0],), i, device=self.model.device, dtype=torch.long)
+            step_t = int(enc_timesteps[i])
+            t = torch.full((x0.shape[0],), step_t, device=self.model.device, dtype=torch.long)
             if unconditional_guidance_scale == 1.:
-                noise_pred = self.model.apply_model(x_next, t, c)
+                model_out = self.model.apply_model(x_next, t, c)
             else:
                 assert unconditional_conditioning is not None
-                e_t_uncond, noise_pred = torch.chunk(
+                e_t_uncond, model_out = torch.chunk(
                     self.model.apply_model(torch.cat((x_next, x_next)), torch.cat((t, t)),
                                            torch.cat((unconditional_conditioning, c))), 2)
-                noise_pred = e_t_uncond + unconditional_guidance_scale * (noise_pred - e_t_uncond)
+                model_out = e_t_uncond + unconditional_guidance_scale * (model_out - e_t_uncond)
+            if self.model.parameterization == "v":
+                noise_pred = self.model.predict_eps_from_z_and_v(x_next, t, model_out)
+            else:
+                noise_pred = model_out
 
             xt_weighted = (alphas_next[i] / alphas[i]).sqrt() * x_next
             weighted_noise_pred = alphas_next[i].sqrt() * (
@@ -316,7 +331,7 @@ class DDIMSampler(object):
 
     @torch.no_grad()
     def decode(self, x_latent, cond, t_start, unconditional_guidance_scale=1.0, unconditional_conditioning=None,
-               use_original_steps=False, callback=None):
+               use_original_steps=False, callback=None, cfg_rescale=0.0, cfg_schedule="constant"):
 
         timesteps = np.arange(self.ddpm_num_timesteps) if use_original_steps else self.ddim_timesteps
         timesteps = timesteps[:t_start]
@@ -329,9 +344,20 @@ class DDIMSampler(object):
         x_dec = x_latent
         for i, step in enumerate(iterator):
             index = total_steps - i - 1
+            frac = i / max(total_steps - 1, 1)  # 0.0 (noisy start) -> 1.0 (clean end)
+            if cfg_schedule == "cosine_decay":
+                # Smoothly decay from 1.25x at noisy start to 0.65x at clean end
+                step_scale = unconditional_guidance_scale * (0.65 + 0.60 * 0.5 * (1.0 + np.cos(np.pi * frac)))
+            elif cfg_schedule == "linear_decay":
+                step_scale = unconditional_guidance_scale * (1.25 - 0.60 * frac)
+            elif cfg_schedule == "late_boost":
+                step_scale = unconditional_guidance_scale * (0.75 + 0.50 * frac)
+            else:
+                step_scale = unconditional_guidance_scale
             ts = torch.full((x_latent.shape[0],), step, device=x_latent.device, dtype=torch.long)
             x_dec, _ = self.p_sample_ddim(x_dec, cond, ts, index=index, use_original_steps=use_original_steps,
-                                          unconditional_guidance_scale=unconditional_guidance_scale,
-                                          unconditional_conditioning=unconditional_conditioning)
+                                          unconditional_guidance_scale=float(step_scale),
+                                          unconditional_conditioning=unconditional_conditioning,
+                                          cfg_rescale=cfg_rescale)
             if callback: callback(i)
         return x_dec

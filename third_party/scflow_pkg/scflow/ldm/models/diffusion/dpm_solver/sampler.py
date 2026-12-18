@@ -24,6 +24,20 @@ class DPMSolverSampler(object):
         setattr(self, name, attr)
 
     @torch.no_grad()
+    def stochastic_encode(self, x0, t_start, noise=None):
+        """Add forward diffusion noise up to continuous time t_start in (0, 1]."""
+        device = x0.device
+        alphas = self.alphas_cumprod.to(device)
+        ns = NoiseScheduleVP('discrete', alphas_cumprod=alphas)
+        t_val = float(t_start)
+        t_vec = torch.full((x0.shape[0],), t_val, device=device, dtype=torch.float32)
+        alpha_t = ns.marginal_alpha(t_vec).reshape(-1, 1, 1, 1).to(dtype=x0.dtype)
+        sigma_t = ns.marginal_std(t_vec).reshape(-1, 1, 1, 1).to(dtype=x0.dtype)
+        if noise is None:
+            noise = torch.randn_like(x0)
+        return alpha_t * x0 + sigma_t * noise
+
+    @torch.no_grad()
     def sample(self,
                S,
                batch_size,
@@ -42,6 +56,7 @@ class DPMSolverSampler(object):
                corrector_kwargs=None,
                verbose=True,
                x_T=None,
+               t_start=None,
                log_every_t=100,
                unconditional_guidance_scale=1.,
                unconditional_conditioning=None,
@@ -69,15 +84,16 @@ class DPMSolverSampler(object):
         C, H, W = shape
         size = (batch_size, C, H, W)
 
-        print(f'Data shape for DPM-Solver sampling is {size}, sampling steps {S}')
+        print(f'Data shape for DPM-Solver sampling is {size}, sampling steps {S}, t_start {t_start}')
 
         device = self.model.betas.device
         if x_T is None:
             img = torch.randn(size, device=device)
         else:
-            img = x_T
+            img = x_T.to(device)
 
-        ns = NoiseScheduleVP('discrete', alphas_cumprod=self.alphas_cumprod)
+        alphas = self.alphas_cumprod.to(device)
+        ns = NoiseScheduleVP('discrete', alphas_cumprod=alphas)
 
         model_fn = model_wrapper(
             lambda x, t, c: self.model.apply_model(x, t, c),
@@ -90,7 +106,7 @@ class DPMSolverSampler(object):
         )
 
         dpm_solver = DPM_Solver(model_fn, ns, predict_x0=True, thresholding=False)
-        x = dpm_solver.sample(img, steps=S, skip_type="time_uniform", method="multistep", order=2,
+        x = dpm_solver.sample(img, steps=S, t_start=t_start, skip_type="time_uniform", method="multistep", order=2,
                               lower_order_final=True)
 
         return x.to(device), None

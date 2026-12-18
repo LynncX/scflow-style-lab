@@ -1,0 +1,28 @@
+backend: scflow
+seed: 2025
+image_size: 512
+manifest: dataset/csu_campus_v1/manifests/csu_smoke8_server107.jsonl
+out_root: runs/ablation
+save_images: true
+run_name: A5_full_ours
+num_steps: 2
+scflow:
+  config: third_party/scflow_pkg/inference.yaml
+  ckpt: ckpts/scflow_last.ckpt
+  unclip_ckpt: ckpts/sd21-unclip-l.ckpt
+  model_type: scflow
+  style_fusion: content_aware
+  style_temperature: 0.05
+  style_content_weight: 0.5
+  style_norm_preserve: true
+  stage_offload: true
+  ode_method: midpoint
+  endpoint_pool: slerp
+  ortho_style_alpha: 0.4
+  decoder_sampler: ddim
+  use_ddim_inv: true
+  ddim_steps: 25
+  cfg_scale: 6.2
+  sdedit_strength: 0.6
+  prompt: ''
+  negative_prompt: photograph, photorealistic, raw photo, blurry, distorted, watermark

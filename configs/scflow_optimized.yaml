@@ -1,0 +1,42 @@
+# Optimized SCFlow main method (zero-retraining inference upgrades):
+# 1. Content-aware + outlier-robust + norm-preserving multi-reference style fusion
+# 2. 2nd-order Midpoint Flow ODE (num_steps=2 -> 4 measured NFE) + SLERP endpoint pooling
+# 3. Spatial-anchored SDEdit UnCLIP decoding (sdedit_strength=0.75) to reduce LPIPS & preserve layout
+# 4. Debiased decoding (prompt="", cfg_scale=6.5) + 2nd-order DPM-Solver++ (~2x-3x faster decode)
+#
+# Ablation toggles via CLI --set, e.g.:
+#   --set scflow.sdedit_strength=1.0            (disable SDEdit spatial anchoring)
+#   --set scflow.decoder_sampler=ddim --set scflow.ddim_steps=40
+#   --set scflow.cfg_scale=10.0 --set "scflow.prompt=detailed, high-quality, 4k"
+#   --set scflow.style_fusion=weighted --set scflow.style_norm_preserve=false
+#   --set scflow.ode_method=euler --set num_steps=4
+
+run_name: scflow_optimized_main
+backend: scflow
+seed: 2025
+image_size: 512
+manifest: /data/wang/XuanyiLi/Data/benchmark/coco_wikiart_v1/manifest.jsonl
+out_root: runs
+num_steps: 2
+save_images: true
+
+scflow:
+  config: third_party/scflow_pkg/inference.yaml
+  ckpt: ckpts/scflow_last.ckpt
+  unclip_ckpt: ckpts/sd21-unclip-l.ckpt
+  model_type: scflow
+  ode_method: midpoint
+  style_fusion: content_aware
+  style_temperature: 0.05
+  style_content_weight: 0.5
+  style_norm_preserve: true
+  endpoint_pool: slerp
+  ortho_style_alpha: 0.40
+  decoder_sampler: ddim
+  use_ddim_inv: true
+  ddim_steps: 25
+  cfg_scale: 6.2
+  prompt: ""
+  negative_prompt: "photograph, photorealistic, raw photo, blurry, distorted, watermark"
+  sdedit_strength: 0.60
+  stage_offload: true

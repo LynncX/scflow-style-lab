@@ -255,7 +255,10 @@ class MemoryEfficientAttnBlock(nn.Module):
             .contiguous(),
             (q, k, v),
         )
-        out = xformers.ops.memory_efficient_attention(q, k, v, attn_bias=None, op=self.attention_op)
+        if XFORMERS_IS_AVAILBLE:
+            out = xformers.ops.memory_efficient_attention(q, k, v, attn_bias=None, op=self.attention_op)
+        else:
+            out = torch.nn.functional.scaled_dot_product_attention(q, k, v)
 
         out = (
             out.unsqueeze(0)

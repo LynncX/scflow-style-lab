@@ -191,7 +191,8 @@ class FrozenOpenCLIPEmbedder(AbstractEncoder):
         #     # force to load the local file instead of checking everytime with hub
         #     model, _, _ = open_clip.create_model_and_transforms(arch, device=torch.device('cpu'), pretrained="/p/scratch/degeai/ma10/cache/huggingface/hub/models--laion--CLIP-ViT-H-14-laion2B-s32B-b79K.bin")
         # except PermissionError:
-        model, _, _ = open_clip.create_model_and_transforms(arch, device=torch.device('cpu'), pretrained=version)
+        pretrained_arg = version if version else None
+        model, _, _ = open_clip.create_model_and_transforms(arch, device=torch.device('cpu'), pretrained=pretrained_arg)
         del model.visual
         self.model = model
 
