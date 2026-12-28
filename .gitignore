@@ -22,3 +22,4 @@ third_party/StyTR-2/
 third_party/StyleID/
 assets/weights/
 cache/
+.context/
