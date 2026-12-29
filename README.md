@@ -25,6 +25,7 @@ flowchart TD
 - **Midpoint + SLERP**：Flow 求解器，与原 Euler 4 步计算量相同、轨迹更稳。
 
 四个环节均可通过配置独立开关（见 `configs/`）。
+
 ## 实验结果
 
 在 107 服务器上完成 6 组实验，共 4,240 个样本；主实验为 COCO × WikiArt 的 800 对配对、8 个流派。同一输入（目标流派：新艺术）在基线与本文方法下的输出对照：
@@ -64,14 +65,14 @@ third_party/    # SCFlow 源码（含本地补丁）
 
 ## 快速上手
 
-本地冒烟与测试零依赖（随仓库自带 Python 3.10+ 即可，无需 GPU 与权重）。真实推理依赖见 `requirements.txt`，上游源码与权重用 `python scripts/bootstrap.py --prepare` 准备：
+本地模拟运行需要 Python 3.10+ 和 Git。PyTorch 张量测试在缺少依赖时跳过。真实推理依赖见 `requirements.txt`，上游源码可用 `python scripts/bootstrap.py --prepare` 准备。
 
 ```bash
 PYTHONPATH=src bash scripts/check.sh          # mock 闭环
-PYTHONPATH=src python -m pytest tests/ -q     # 单元测试
+PYTHONPATH=src python -m unittest discover -s tests
 ```
 
-真实推理 runner（mock 或经 `worker_command` 接入的真实方法）：
+下列命令演示模拟生成、断点续跑和评测输入校验。
 
 ```bash
 PYTHONPATH=src python src/runner.py configs/experiments/mock_adain.json \
@@ -79,9 +80,39 @@ PYTHONPATH=src python src/runner.py configs/experiments/mock_adain.json \
 ```
 
 ```bash
-python scripts/evaluate.py runs/adain_smoke            # 输入校验与导出，不计算研究指标
 python scripts/evaluate.py runs/mock_adain --allow-simulated
 ```
+
+## 服务器运行
+
+按 [环境说明](ENVIRONMENT.md) 准备依赖、模型权重和图片清单。
+
+```bash
+python -m pip install -r requirements.txt
+python scripts/download_assets.py --group ckpt
+python scripts/check_gpu.py
+python scripts/preflight.py configs/baseline_scflow.yaml
+PYTHONPATH=src python src/runner.py configs/baseline_scflow.yaml \
+  --out-dir runs/baseline_1step --resume
+```
+
+### 如何选择积分方式和参考图
+
+`src/runner.py` 默认按配置中的 `num_steps` 固定积分。可用 `--set scflow.integration=adaptive --set scflow.adaptive_threshold=0.05` 复现二档基线。这里的 0.05 仅为示例。设置 `num_steps=1`，先计算一步预测，两个终点的均方根差严格超过阈值才从起点重算四步。最终只解码一次，`nfe` 包含试算与重算的实际速度网络调用。
+
+| 参考方式 | 配置字段 | 每条样本所需的字段 |
+|---|---|---|
+| 单图 | `scflow.style_fusion=single` | `style_path` |
+| 三图自动融合 | `scflow.style_fusion=mean/weighted/content_aware` | `style_path` 与三张不同的 `style_paths`，首张与单图一致。依次对应等权、CLIP 相似度加权、加入内容相似度。仅 `content_aware` 可缺省列表回退单图。 |
+| 清单指定融合 | `scflow.fusion=mean/weighted` | 用 `style_paths` 代替 `style_path`。默认等权，指定 `weighted` 时须给出对应的非负 `style_weights`，总和须大于零。 |
+
+两个融合配置互斥。以下清单配合 `--set scflow.fusion=weighted` 时，实际权重为 0.75 和 0.25。
+
+```json
+{"sample_id":"pair01","content_path":"c.png","style_paths":["s1.png","s2.png"],"style_weights":[3,1]}
+```
+
+每次运行在输出目录中写入 `config.json`、`records.jsonl`、`run.json` 和 `predictions/`。真实 SCFlow 的逐样本 `provenance` 包含融合权重、终点差异、回退标记和最终步数。预检、断点续跑和评测导出使用同一套输入规则，所有参与计算的图片都纳入哈希校验。模拟运行不验证真实画质或自适应计算量。
 
 ## 后续计划
 

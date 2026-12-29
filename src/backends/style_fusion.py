@@ -19,7 +19,7 @@ VALID_ENDPOINT_POOLS = ("mean", "slerp", "p0", "p1")
 
 
 def style_fusion_settings(cfg):
-    if cfg["backend"] != "scflow":
+    if cfg.get("method", cfg.get("backend", "scflow")) != "scflow":
         return "single", DEFAULT_TEMPERATURE
     options = cfg.get("scflow", {})
     mode = options.get("style_fusion", "single")

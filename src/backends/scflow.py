@@ -1,9 +1,10 @@
+import math
 import os
 import sys
 import time
 from pathlib import Path
 
-from PIL import Image
+from experiment_inputs import integration_options, style_references, use_manifest_fusion
 
 from .base import Backend, BackendResult
 from .style_fusion import (
@@ -32,6 +33,51 @@ def _parse_bool(value, default: bool = False) -> bool:
     raise ValueError(f"Invalid boolean value: {value!r}")
 
 
+def fuse_styles(paths, weights, encode):
+    if len(paths) == 1:
+        return encode(paths[0])
+    return sum(encode(path).float() * weight for path, weight in zip(paths, weights))
+
+
+def endpoint_gap(pred):
+    a, b = pred[..., :768].float(), pred[..., 768:].float()
+    return (a - b).square().mean().sqrt().item()
+
+
+def integrate(module, x, steps, threshold, ode_method="euler"):
+    """Count all vector-field evaluations, including solver stages and any retry."""
+    nfe = 0
+
+    def count(*_):
+        nonlocal nfe
+        nfe += 1
+
+    original_steps = module.val_step_num
+    hook = module.model.register_forward_hook(count)
+    try:
+        module.val_step_num = steps
+        pred = module.predict_forward(x, ode_method=ode_method)
+        gap = None
+        if threshold is not None:
+            gap = endpoint_gap(pred)
+            if not math.isfinite(gap):
+                raise ValueError("Non-finite one-step SCFlow endpoint gap")
+            if gap > threshold:
+                module.val_step_num = 4
+                pred = module.predict_forward(x, ode_method=ode_method)
+        selected_steps = module.val_step_num
+    finally:
+        hook.remove()
+        module.val_step_num = original_steps
+    return pred, nfe, {
+        "integration": "fixed" if threshold is None else "adaptive",
+        "one_step_endpoint_rmse": gap,
+        "adaptive_threshold": threshold,
+        "fallback": selected_steps != steps,
+        "selected_steps": selected_steps,
+    }
+
+
 class CLIPEncoder:
     def __init__(self, device):
         import clip
@@ -44,6 +90,7 @@ class CLIPEncoder:
 
     def encode_image(self, image_path):
         import torch
+        from PIL import Image
 
         image = Image.open(image_path).convert("RGB")
         x = self.preprocess(image).unsqueeze(0).to(self.device)
@@ -123,11 +170,18 @@ class SCFlowBackend(Backend):
         from scflow.trainer_module import TrainerModuleSCFlow
 
         sc = cfg["scflow"]
-        fusion_mode, temperature = style_fusion_settings(cfg)
+        manifest_fusion = use_manifest_fusion(sample, cfg)
+        if manifest_fusion:
+            # Explicit manifest weights and CLIP similarity weights are distinct policies.
+            style_paths, weights = style_references(sample, cfg)
+            fusion_mode, temperature = sc.get("fusion", "mean"), None
+        else:
+            fusion_mode, temperature = style_fusion_settings(cfg)
+            style_paths = style_reference_paths(sample, fusion_mode)
+            weights = [1.0]
         content_weight = float(sc.get("style_content_weight", DEFAULT_CONTENT_WEIGHT))
-        norm_preserve = _parse_bool(sc.get("style_norm_preserve"), False)
+        norm_preserve = not manifest_fusion and _parse_bool(sc.get("style_norm_preserve"), False)
         decode_cfg = self._parse_decode_settings(cfg)
-        style_paths = style_reference_paths(sample, fusion_mode)
         ckpt = self.project_root / sc["ckpt"]
         unclip = self.project_root / sc["unclip_ckpt"]
         for label, path in [("checkpoint", ckpt), ("unclip", unclip)]:
@@ -148,7 +202,7 @@ class SCFlowBackend(Backend):
         config_path = self.project_root / sc.get(
             "config", "third_party/scflow_pkg/inference.yaml"
         )
-        steps = int(cfg.get("num_steps", 1))
+        steps, threshold = integration_options(cfg)
         save_images = bool(cfg.get("save_images", True))
         model_key = (config_path, ckpt, unclip, steps, save_images)
         model_load_ms = 0.0
@@ -165,6 +219,7 @@ class SCFlowBackend(Backend):
                     test_vis=save_images,
                     unclip_ckpt=str(unclip),
                     val_step_num=steps,
+                    n_intermediates=0,
                     reverse_inference=False,
                 )
                 ckpt_obj = torch.load(str(ckpt), map_location="cpu", mmap=True)
@@ -183,45 +238,39 @@ class SCFlowBackend(Backend):
         encoder = CLIPEncoder(device)
         content_path = self.project_root / sample["content_path"]
         c = encoder.encode_image(content_path).to(device=device, dtype=module.dtype)
-        reference_features = [encoder.encode_image(self.project_root / path) for path in style_paths]
+        reference_features = {path: encoder.encode_image(self.project_root / path) for path in style_paths}
         del encoder
 
         fusion_ms = 0.0
-        weights = [1.0]
-        if fusion_mode == "single" or len(reference_features) == 1:
-            s = reference_features[0]
+        if len(style_paths) == 1:
+            s = reference_features[style_paths[0]]
         else:
             if device.type == "cuda":
                 torch.cuda.synchronize(device)
             fusion_start = time.perf_counter()
-            s, reference_weights = fuse_style_features(
-                torch.cat(reference_features),
-                fusion_mode,
-                temperature,
-                content_feature=c,
-                content_weight=content_weight,
-                norm_preserve=norm_preserve,
-            )
-            weights = reference_weights.tolist()
+            if manifest_fusion:
+                s = fuse_styles(style_paths, weights, reference_features.__getitem__)
+            else:
+                s, reference_weights = fuse_style_features(
+                    torch.cat(list(reference_features.values())),
+                    fusion_mode,
+                    temperature,
+                    content_feature=c,
+                    content_weight=content_weight,
+                    norm_preserve=norm_preserve,
+                )
+                weights = reference_weights.tolist()
+            if device.type == "cuda":
+                torch.cuda.synchronize(device)
             fusion_ms = (time.perf_counter() - fusion_start) * 1000
         s = s.to(device=device, dtype=module.dtype)
         x = torch.cat([c, s], dim=-1).unsqueeze(1)
 
-        measured_nfe = 0
-
-        def _count_nfe(*_):
-            nonlocal measured_nfe
-            measured_nfe += 1
-
-        hook = module.model.register_forward_pre_hook(_count_nfe)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         start = time.perf_counter()
-        try:
-            with torch.no_grad():
-                pred = module.predict_forward(x, ode_method=decode_cfg["ode_method"])
-        finally:
-            hook.remove()
+        with torch.no_grad():
+            pred, nfe, provenance = integrate(module, x, steps, threshold, ode_method=decode_cfg["ode_method"])
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         feature_ms = (time.perf_counter() - start) * 1000
@@ -279,7 +328,7 @@ class SCFlowBackend(Backend):
         return BackendResult(
             embeddings=emb,
             image_path=image_path,
-            nfe=measured_nfe or steps,
+            nfe=nfe,
             timing_ms={
                 "model_load_ms": model_load_ms,
                 "style_fusion_ms": fusion_ms,
@@ -288,6 +337,9 @@ class SCFlowBackend(Backend):
             },
             peak_vram_mb=peak,
             provenance={
+                **provenance,
+                "fusion": fusion_mode,
+                "style_weights": weights,
                 "ode_method": decode_cfg["ode_method"],
                 "endpoint_pool": decode_cfg["endpoint_pool"],
                 "style_fusion": {

@@ -27,16 +27,19 @@ class SourceTests(unittest.TestCase):
             return subprocess.check_output(["git", "-C", str(source), *args], text=True, stderr=subprocess.DEVNULL).strip()
         git("init")
         old, new = "first\nold\nlast\n", "first\nnew\nlast\n"
-        (source / "file.txt").write_text(old)
-        git("add", "file.txt")
+        # The fixture pins exact LF bytes, including on Git for Windows.
+        (source / ".gitattributes").write_bytes(b"file.txt text eol=lf\n")
+        (source / "file.txt").write_bytes(old.encode())
+        git("add", ".gitattributes", "file.txt")
         git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture")
         self.spec = {"directory": "upstream", "commit": git("rev-parse", "HEAD"), "url": "unused",
                      "patch": "patches/change.patch", "patched_files_sha256": {"file.txt": hashlib.sha256(new.encode()).hexdigest()}}
         (self.root / "manifests").mkdir()
         (self.root / "manifests/upstreams.json").write_text(json.dumps({"adain": self.spec}))
         (self.root / "patches").mkdir()
-        (self.root / self.spec["patch"]).write_text("".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True),
-                                                                                        fromfile="a/file.txt", tofile="b/file.txt")))
+        patch = difflib.unified_diff(old.splitlines(True), new.splitlines(True),
+                                     fromfile="a/file.txt", tofile="b/file.txt")
+        (self.root / self.spec["patch"]).write_bytes("".join(patch).encode())
         self.target = self.root / "third_party/upstream"
 
     def test_prepare_idempotent_and_shared_source_untouched(self):

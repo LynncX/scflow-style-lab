@@ -12,7 +12,7 @@ from contextlib import redirect_stdout, closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from backends.style_fusion import style_fusion_settings, style_reference_paths
+from experiment_inputs import integration_options, resolve_sample_inputs
 
 ENV_OVERRIDES = {
     "SCFLOW_MANIFEST": "manifest",
@@ -142,26 +142,20 @@ def run(cfg_path: Path, overrides: list[str] | None = None, out_dir_override: st
         raise ValueError(f"Unknown method: {method}")
     if cfg["backend"] != "mock" and method != cfg["backend"]:
         raise ValueError("method must match the real backend")
-    fusion_mode, _ = style_fusion_settings(cfg)
+    if method == "scflow":
+        integration_options(cfg)
     seen = set()
-    input_paths = set()
+    all_paths = set()
     data_root = Path(resolve_project_path(cfg.get("data_root", "."), project_root))
     for sample in samples:
         sid = sample["sample_id"]
         if not isinstance(sid, str) or not re.fullmatch(r"[\w-][\w.-]*", sid) or sid in seen:
             raise ValueError(f"Unsafe or duplicate sample_id: {sid!r}")
         seen.add(sid)
-        references = style_reference_paths(sample, fusion_mode)
-        for key in ("content_path", "style_path"):
-            sample[key] = resolve_project_path(sample[key], data_root)
-        if fusion_mode != "single":
-            sample["style_paths"] = [resolve_project_path(path, data_root) for path in references]
-            if len({Path(path).resolve() for path in sample["style_paths"]}) != len(references):
-                raise ValueError(f"{sid}: style_paths must resolve to distinct references")
-        input_paths.update([sample["content_path"], *style_reference_paths(sample, fusion_mode)])
+        all_paths.update(resolve_sample_inputs(sample, cfg, data_root))
     identity = {"config": cfg, "samples": samples,
                 "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-                "inputs_sha256": {p: file_sha256(Path(p)) for p in sorted(input_paths)}}
+                "inputs_sha256": {p: file_sha256(Path(p)) for p in sorted(all_paths)}}
     if cfg["backend"] in {"adain", "stytr2", "styleid"}:
         options = cfg[cfg["backend"]]
         from sources import validate_source
