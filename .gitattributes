@@ -1,2 +1,8 @@
 # Upstream patch contexts contain original CRLF and trailing spaces; preserve verbatim.
 patches/*.patch -text -whitespace
+
+# Live calibration checks the exact bytes of these sources and the frozen record.
+joint/** text eol=lf
+web/** text eol=lf
+web/*.cmd text eol=crlf
+results/joint-2026-12-28/** text eol=lf

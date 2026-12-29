@@ -1,0 +1,68 @@
+{
+  "run_signature": "d5339b4923c5af1143b67f18eac344d5e9e9031c3efc174b786699bd3b55645f",
+  "code": {
+    "run107.py": "bd820ab9c349adc6c625cffe0607581c36632cba76b643c227d558e8cb03aa91",
+    "policy.py": "b5b8df4d787aa31f52872d65f64b1fff4cf032efa2687916a639a8463200fa6c",
+    "style_fusion.py": "2545837720ca48bb1b985f958766f8c7af5a9973f4fc9a8b7127ba978b36a6a4",
+    "trainer_module.py": "0a62e8019064da8cfa95d01c28f32842a876eaf06015c789218c62019f959d45",
+    "ddim.py": "9a883354a3dffbf391cd5c7805b934439116a128d84b68bd159992169f1f3260"
+  },
+  "calibration": {
+    "bounds": [
+      [
+        0.21658441424369812,
+        0.37413957715034485,
+        0.11520200148224831
+      ],
+      [
+        0.5501133799552917,
+        0.5795338526368141,
+        0.1680186077952385
+      ]
+    ],
+    "weights": {
+      "structure": 0.4,
+      "distance": 0.3,
+      "gap": 0.3
+    },
+    "count": 18,
+    "cuts": [
+      0.3711674855917557,
+      0.405543697052888,
+      0.4844979460628509
+    ]
+  },
+  "model": {
+    "seed": 2025,
+    "image_size": 512,
+    "style_fusion": "content_aware",
+    "style_temperature": 0.05,
+    "style_content_weight": 0.5,
+    "style_norm_preserve": true,
+    "endpoint_pool": "slerp",
+    "ortho_style_alpha": 0.5,
+    "ddim_steps": 25,
+    "redraw_policy": "8 + round(4 * structure_normalized)",
+    "cfg_scale": 6.2,
+    "prompt": "",
+    "negative_prompt": "photograph, photorealistic, raw photo, blurry, distorted, watermark",
+    "use_ddim_inv": true,
+    "decoder_sampler": "ddim",
+    "ode_method": "euler"
+  },
+  "gpu": 0,
+  "device": "NVIDIA GeForce RTX 3090",
+  "pilot": [
+    "02",
+    "04",
+    "26",
+    "30",
+    "36",
+    "38"
+  ],
+  "weights": {
+    "scflow": "51f3ed03013c0ed657797020ec67317859cec69840f922b84837d8a265902054",
+    "unclip": "ed12098385701c1850defd3d2bc20905c7c64dad3ccad895a7f13b406aab7602",
+    "clip": "b8cca3fd41ae0c99ba7e8951adf17d267cdb84cd88be6f7c2e0eca1737a03836"
+  }
+}

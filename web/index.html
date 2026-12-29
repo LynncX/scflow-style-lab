@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SCFlow · 校园图像风格迁移</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header class="top"><div class="wrap bar">
+    <a href="#studio" class="brand" aria-label="SCFlow 创作台"><img src="mark.svg" width="40" height="40" alt="">SCFlow</a>
+    <nav aria-label="主导航">
+      <a href="#studio"><i data-i="studio"></i>创作台</a>
+      <a href="#adaptive"><i data-i="route"></i>自适应选步</a>
+      <a href="#gallery"><i data-i="gallery"></i>校园画廊</a>
+      <a href="#analysis"><i data-i="chart"></i>实验分析</a>
+    </nav>
+    <div class="tools"><span class="status"><b></b>离线演示</span><span class="vr"></span>
+      <button id="guide" aria-label="使用指南"><i data-i="book"></i><span>使用指南</span></button>
+      <button id="theme" class="square" aria-label="切换深色模式" title="切换深色模式"><i data-i="moon"></i></button>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <section id="studio" aria-label="图像风格迁移创作台">
+      <aside class="card controls">
+        <section id="contents">
+          <div class="row"><h2><i data-i="image"></i>内容图像</h2>
+            <button class="link" id="upload" title="可将 JPG、PNG 或 WebP 拖到内容图像区"><i data-i="upload"></i>上传图片</button>
+          </div>
+          <input hidden type="file" accept="image/png,image/jpeg,image/webp" id="files" multiple>
+          <div class="tiles" id="photos"></div>
+          <button hidden type="button" id="dropHint"><i data-i="upload"></i>拖入照片，选画风后开始 GPU 迁移</button>
+          <div id="customPhotos" hidden></div>
+        </section>
+        <section>
+          <div class="row"><h2><i data-i="palette"></i>艺术风格</h2>
+            <button class="link" id="customRef"><i data-i="plus"></i>自定义</button>
+          </div>
+          <div class="tiles" id="styles"></div>
+          <button id="refs"></button>
+          <button class="link" id="clearRefs" hidden>移除自定义参考画</button>
+        </section>
+        <section>
+          <div class="row"><h2><i data-i="tune"></i>推理模式</h2>
+            <button class="subtle" id="reset"><i data-i="reset"></i>重置</button>
+          </div>
+          <div class="segments strategy" id="strategy" role="group" aria-label="推理模式">
+            <button data-strategy="auto"><i data-i="route"></i>联合自适应</button>
+            <button data-strategy="grid"><i data-i="tune"></i>结构调参</button>
+          </div>
+          <div id="stepControls" hidden>
+            <div class="row"><h3>积分步数</h3><button class="info" data-help="steps" aria-label="了解自适应选步"><i data-i="info"></i></button><span id="stepHint"></span></div>
+            <div class="segments stepChoices" id="stepper" role="group" aria-label="自动选择或指定积分步数"></div>
+          </div>
+          <p id="legacyNote" class="fine" hidden>历史二档实验 · 1 步或 4 步</p>
+          <div class="sliders" id="gridControls" hidden>
+            <div><div class="row"><label for="redraw">重绘强度</label><button class="info" data-help="redraw" aria-label="了解重绘强度"><i data-i="info"></i></button><output for="redraw"></output></div>
+              <input id="redraw" type="range" min="3" max="7" step="1" value="5"></div>
+            <div><div class="row"><label for="alpha">风格强度</label><button class="info" data-help="alpha" aria-label="了解风格强度"><i data-i="info"></i></button><output for="alpha"></output></div>
+              <input id="alpha" type="range" min="0" max="8" step="2" value="6"></div>
+          </div>
+        </section>
+        <div class="controlActions">
+          <button class="outline" id="jump"><i data-i="image"></i>查看效果</button>
+          <button class="primary batch" id="batch"><i data-i="spark"></i>批量创作</button>
+        </div>
+      </aside>
+      <div class="workspace">
+        <article class="card preview">
+          <div class="row previewHead">
+            <h1>效果预览</h1><span class="tag" id="engine"></span>
+            <div class="segments" id="views" role="group" aria-label="预览模式">
+              <button data-mode="slide"><i data-i="split"></i>滑动对比</button>
+              <button data-mode="pair"><i data-i="pair"></i>并排对比</button>
+              <button data-mode="single"><i data-i="image"></i>仅结果</button>
+            </div>
+            <span class="vr"></span><button class="square" id="expand" aria-label="全屏预览" title="全屏预览"><i data-i="expand"></i></button>
+          </div>
+          <div id="stage" class="stage"></div>
+          <div class="row foot">
+            <div class="caption"><h2 id="name"></h2><p id="meta"></p></div>
+            <button id="like" class="outline square" aria-label="收藏作品" title="收藏作品"><i data-i="heart"></i></button>
+            <div class="export">
+              <button class="primary" id="download"><i data-i="download"></i>下载图片</button>
+              <button class="primary" id="more" aria-label="更多导出选项" aria-expanded="false" aria-controls="exportMenu"><i data-i="down"></i></button>
+              <div class="menu" hidden id="exportMenu">
+                <button data-save="pair"><i data-i="pair"></i>下载对比图</button>
+                <button data-save="json"><i data-i="file"></i>保存参数 JSON</button>
+                <button data-save="zip"><i data-i="box"></i>图片与参数 ZIP</button>
+              </div>
+            </div>
+          </div>
+        </article>
+        <section class="card" id="livePanel" hidden aria-label="上传图像迁移">
+          <div class="liveBody">
+            <div class="row">
+              <h2><i data-i="spark"></i><span id="liveStatus" role="status"></span></h2>
+              <button class="link" id="liveMask" aria-pressed="false" hidden>显示保护区域</button>
+            </div>
+            <p id="liveNotice"></p>
+            <p id="liveWeights" hidden></p>
+            <progress hidden id="liveProgress" aria-label="模型处理进度"></progress>
+          </div>
+          <button class="primary" id="transfer" disabled aria-describedby="liveNotice">
+            <i data-i="spark"></i><span>开始迁移</span>
+          </button>
+        </section>
+        <section id="decision" aria-live="polite" aria-label="自适应选步过程"></section>
+      </div>
+    </section>
+    <section id="adaptive" hidden></section>
+    <section id="gallery" hidden></section>
+    <section id="analysis" hidden></section>
+  </main>
+  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+  <div role="status" id="toast" hidden></div>
+  <template id="missingData">
+    <main class="wrap">
+      <h1>SCFlow 工作台缺少实验数据</h1>
+      <p>请完整解压课程工作台，打开与 <code>data.js</code> 同目录的 <code>index.html</code>。</p>
+      <p>从源码构建时，请按 <a href="README.md">web/README.md</a> 准备五组实验档案，再在仓库根目录运行</p>
+      <pre>python web/build.py --out runs/studio</pre>
+      <p>构建完成后打开 <code>runs/studio/index.html</code>。</p>
+    </main>
+  </template>
+  <script src="data.js"></script>
+  <script>
+    if (typeof DATA === "undefined" || !DATA.adaptive) {
+      document.body.replaceChildren(document.querySelector("#missingData").content);
+    } else {
+      for (const src of ["local.js", "adaptive.js", "live.js", "app.js"]) {
+        const script = document.createElement("script");
+        script.async = false;
+        script.src = src;
+        document.body.append(script);
+      }
+    }
+  </script>
+</body>
+</html>

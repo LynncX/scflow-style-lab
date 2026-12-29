@@ -23,3 +23,24 @@ third_party/StyleID
 assets/weights/
 cache/
 .context/
+.codegraph/
+.cursor/
+
+# Local experiment outputs and workbench builds
+/joint/*.lock
+/joint/*.tmp
+/joint/images/
+/joint/config[0-9]*.json
+/joint/rows*.jsonl
+/joint/metrics.csv
+/joint/analysis.csv
+/joint/masks.json
+/joint/summary.json
+/joint/report.md
+/joint/budget.md
+/joint/budget.json
+/joint/full.zip
+/web/data.js
+/web/media/
+/web/campus/
+/web/samples/
