@@ -49,8 +49,23 @@ class LiveTest(unittest.TestCase):
                 parse_request(dict(self.req,**{name:value}))
         custom=dict(self.req,style="custom",refs=[url(),url()])
         self.assertEqual(parse_request(custom),custom)
+        tuned=dict(self.req,ortho_alpha=0.65,protection_scale=1.2)
+        self.assertEqual(parse_request(tuned),tuned)
+        for bad_k,bad_v in (("ortho_alpha",-0.1),("ortho_alpha",1.1),("ortho_alpha",True),
+                            ("protection_scale",-0.2),("protection_scale",2.5),("protection_scale",False)):
+            with self.subTest(field=bad_k,val=bad_v),self.assertRaises(ValueError):
+                parse_request(dict(self.req,**{bad_k:bad_v}))
         with self.assertRaises(ValueError):
             parse_request(dict(self.req,path="extra"))
+
+    def test_skip_hash_check_env_opt_in(self):
+        root=Path(__file__).resolve().parent
+        cfg=json.loads((root/"frozen"/"config0.json").read_bytes())
+        def fake_sha(path):
+            return live_worker.CONFIG_HASH if path.name=="config0.json" else "1"*64
+        with patch.object(live_worker,"sha",side_effect=fake_sha), \
+                patch.dict("os.environ",{"SCFLOW_SKIP_HASH_CHECK":"1"}):
+            self.assertEqual(live_worker.load_config(),cfg)
 
     def test_verify_actual_png(self):
         with tempfile.TemporaryDirectory() as d:

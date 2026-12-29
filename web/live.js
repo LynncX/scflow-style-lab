@@ -38,11 +38,14 @@ function livePanel(item){
   const p=item.live, notice=$("#liveNotice");
   $("#liveWeights").hidden=!p;
   $("#liveMask").hidden=!item.mask;
+  const sliders=$("#liveSliders");
+  if(sliders)sliders.hidden=!localService||s.strategy!=="auto";
   if(p){
     const seconds=Number.isFinite(p.elapsed_ms)?` · ${(p.elapsed_ms/1000).toFixed(1)} 秒`:"";
     livePhase("done","远程 GPU 迁移完成"+seconds);
     $("#liveWeights").textContent="参考画权重　"+p.style_weights.map(w=>(w*100).toFixed(1)+"%").join(" / ");
-    notice.textContent=`反演与重绘各 ${p.ddim_per_direction} 步 · 重绘强度 ${p.sdedit_strength.toFixed(2)}`;
+    const alphaTxt=Number.isFinite(p.ortho_style_alpha)?` · α ${p.ortho_style_alpha.toFixed(2)}`:"";
+    notice.textContent=`反演与重绘各 ${p.ddim_per_direction} 步 · 重绘强度 ${p.sdedit_strength.toFixed(2)}${alphaTxt}`;
     $("#stepHint").textContent=`自动选 ${p.calibrated_steps} 步`;
     return;
   }
@@ -125,7 +128,7 @@ function validateTransfer(data,s){
 
 async function startTransfer(){
   const item=current;
-  if(!localService||liveJob||!item||item.tested||item.live||$("#transfer").disabled)return;
+  if(!localService||liveJob||!item||item.tested||$("#transfer").disabled)return;
   const s=item.settings;
   if(s.strategy!=="auto"||!userInput(s))return;
   const job=liveJob=new AbortController();
@@ -138,6 +141,9 @@ async function startTransfer(){
     const image=customPhotos.has(s.photo)?item.before:squarePNG(await imageOf(item.before));
     if(stale())return;
     const body={image,style:s.style,refs:s.style==="custom"?item.refs:s.refs,steps:s.fixed||0};
+    const aEl=$("#liveAlpha"), pEl=$("#liveProtect");
+    if(aEl)body.ortho_alpha=Number(aEl.value);
+    if(pEl)body.protection_scale=Number(pEl.value);
     livePhase("running","正在提交到远程 GPU");
     const request=fetch("/api/transfer",{method:"POST",mode:"same-origin",redirect:"error",signal:job.signal,
       headers:{"X-SCFlow":"1","Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -196,6 +202,18 @@ function initLive(){
     on("#dropHint",()=>$("#files").click());
   }
   on("#transfer",startTransfer);
+  const onSlider=()=>{
+    const aEl=$("#liveAlpha"), pEl=$("#liveProtect");
+    if(aEl)$("#liveAlphaVal").textContent=Number(aEl.value).toFixed(2);
+    if(pEl)$("#liveProtectVal").textContent=`${Number(pEl.value).toFixed(1)}×`;
+    if(current?.live&&!liveJob){
+      $("#transfer").hidden=false;
+      $("#transfer").disabled=false;
+      $("#transfer span").textContent="按新参数重生成";
+    }
+  };
+  on("#liveAlpha",onSlider,"input");
+  on("#liveProtect",onSlider,"input");
   on("#liveMask",()=>{
     if(!current?.mask)return;
     showLiveMask=!showLiveMask;

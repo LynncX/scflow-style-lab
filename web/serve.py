@@ -92,7 +92,18 @@ def validated(data):
             raise Problem(400, "内置参考画编号须在 0 到 2 之间且不可重复。")
     except ValueError:
         raise Problem(400, "图片须为边长不超过 1024 像素的正方形 PNG。") from None
-    return dict(image=data["image"], style=style, refs=refs, steps=steps)
+    out = dict(image=data["image"], style=style, refs=refs, steps=steps)
+    if "ortho_alpha" in data:
+        a = data["ortho_alpha"]
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0.0 <= float(a) <= 1.0:
+            raise Problem(400, "风格强度 α 须在 0.0 至 1.0 之间。")
+        out["ortho_alpha"] = round(float(a), 4)
+    if "protection_scale" in data:
+        ps = data["protection_scale"]
+        if isinstance(ps, bool) or not isinstance(ps, (int, float)) or not 0.0 <= float(ps) <= 2.0:
+            raise Problem(400, "轮廓保护倍率须在 0.0 至 2.0 之间。")
+        out["protection_scale"] = round(float(ps), 4)
+    return out
 
 
 class Session:

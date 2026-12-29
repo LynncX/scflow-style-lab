@@ -100,6 +100,10 @@
             </div>
             <p id="liveNotice"></p>
             <p id="liveWeights" hidden></p>
+            <div class="liveSliders" id="liveSliders" hidden>
+              <label><span>风格强度 α</span><input id="liveAlpha" type="range" min="0.20" max="0.80" step="0.05" value="0.50"><output id="liveAlphaVal" for="liveAlpha">0.50</output></label>
+              <label><span>轮廓保护倍率</span><input id="liveProtect" type="range" min="0.00" max="1.50" step="0.10" value="1.00"><output id="liveProtectVal" for="liveProtect">1.0×</output></label>
+            </div>
             <progress hidden id="liveProgress" aria-label="模型处理进度"></progress>
           </div>
           <button class="primary" id="transfer" disabled aria-describedby="liveNotice">

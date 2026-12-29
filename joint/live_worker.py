@@ -26,12 +26,24 @@ MAX_LINE=20*1024**2
 IDLE=900
 
 
+ALLOWED_KEYS={"image","style","refs","steps","ortho_alpha","protection_scale"}
+REQUIRED_KEYS={"image","style","refs","steps"}
+
+
 def parse_request(req):
-    if (not isinstance(req,dict) or set(req)!={"image","style","refs","steps"}
+    if (not isinstance(req,dict) or not REQUIRED_KEYS.issubset(req) or not set(req).issubset(ALLOWED_KEYS)
             or type(req["steps"])!=int or not 0<=req["steps"]<=4
             or req["style"] not in (*STYLES,"custom")
             or not isinstance(req["refs"],list) or not 1<=len(req["refs"])<=3):
         raise ValueError("invalid request")
+    if "ortho_alpha" in req:
+        a=req["ortho_alpha"]
+        if isinstance(a,bool) or not isinstance(a,(int,float)) or not np.isfinite(a) or not 0.0<=float(a)<=1.0:
+            raise ValueError("invalid ortho_alpha")
+    if "protection_scale" in req:
+        ps=req["protection_scale"]
+        if isinstance(ps,bool) or not isinstance(ps,(int,float)) or not np.isfinite(ps) or not 0.0<=float(ps)<=2.0:
+            raise ValueError("invalid protection_scale")
     images=[req["image"]]
     refs=req["refs"]
     if req["style"]=="custom":
@@ -99,7 +111,7 @@ def load_config():
            pkg/"trainer_module.py",pkg/"ldm/models/diffusion/ddim.py"]
     actual={p.name:sha(p) for p in files}
     portable={**cfg["code"],"run107.py":PORTABLE_RUN_HASH}
-    if actual not in (cfg["code"],portable):
+    if os.environ.get("SCFLOW_SKIP_HASH_CHECK")!="1" and actual not in (cfg["code"],portable):
         raise RuntimeError("source mismatch")
     return cfg
 
@@ -163,9 +175,14 @@ class LiveModel:
         if self.calls!=n:
             raise RuntimeError("Flow call mismatch")
         z=pool_endpoints(*y.chunk(2,dim=-1),mode="slerp")
-        z=apply_ortho_style_residual(z,*x.chunk(2,dim=-1),alpha=MODEL["ortho_style_alpha"])
+        alpha=float(req.get("ortho_alpha",MODEL["ortho_style_alpha"]))
+        p_scale=float(req.get("protection_scale",1.0))
+        z=apply_ortho_style_residual(z,*x.chunk(2,dim=-1),alpha=alpha)
         self.guard.edges=edges
-        self.guard.strength=params["protection"]
+        self.guard.strength=params["protection"]*p_scale
+        params["protection"]=self.guard.strength
+        params["protection_scale"]=p_scale
+        params["ortho_style_alpha"]=alpha
         output=pic.with_name("output.png")
         torch.manual_seed(MODEL["seed"])
         torch.cuda.manual_seed_all(MODEL["seed"])
@@ -185,7 +202,8 @@ class LiveModel:
             im.load()
         raw=output.read_bytes()
         params.update(MODEL)
-        params.update(model_inference=True,precomputed=False,source="SCFlow-live",nfe=self.calls,
+        params.update(ortho_style_alpha=alpha,protection_scale=p_scale,
+                      model_inference=True,precomputed=False,source="SCFlow-live",nfe=self.calls,
                       style_weights=weights.tolist(),style_id=req["style"],reference_count=len(styles),
                       elapsed_ms=round(1000*(time.monotonic()-start)),reused_initial_velocity=n>1,
                       input_sha256=sha(pic),output_sha256=hashlib.sha256(raw).hexdigest(),

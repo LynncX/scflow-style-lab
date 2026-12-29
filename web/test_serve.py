@@ -280,6 +280,14 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(response.status, 413)
         self.assertEqual(self.request()[1]["state"], "idle")
 
+    def test_accepts_and_validates_live_slider_params(self):
+        self.start()
+        ok = serve.validated(dict(image=png(), style="Cubism", refs=[0, 1, 2], steps=0, ortho_alpha=0.65, protection_scale=1.2))
+        self.assertEqual(ok["ortho_alpha"], 0.65)
+        self.assertEqual(ok["protection_scale"], 1.2)
+        for bad in (dict(ortho_alpha=1.5), dict(ortho_alpha=True), dict(protection_scale=-0.1), dict(protection_scale=2.5)):
+            self.assertEqual(self.transfer(**bad)[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()

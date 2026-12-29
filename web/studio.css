@@ -484,6 +484,10 @@ dialog.full .maskBar{justify-content:center;margin:14px 0 2px}
 .liveBody h2 svg{color:var(--accent)}
 .liveBody p{font-size:13px;margin-top:5px;color:var(--text);line-height:1.7}
 #liveWeights{color:var(--dim);font-variant-numeric:tabular-nums}
+.liveSliders{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:8px;align-items:center}
+.liveSliders label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.liveSliders input[type=range]{width:108px;accent-color:var(--accent)}
+.liveSliders output{min-width:34px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
 #liveMask{font-size:13px;margin-left:auto}
 #liveProgress{display:block;width:100%;height:5px;margin-top:9px;accent-color:var(--accent)}
 #livePanel[data-phase=error] #liveStatus{color:#c73d49}
