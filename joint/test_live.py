@@ -49,10 +49,11 @@ class LiveTest(unittest.TestCase):
                 parse_request(dict(self.req,**{name:value}))
         custom=dict(self.req,style="custom",refs=[url(),url()])
         self.assertEqual(parse_request(custom),custom)
-        tuned=dict(self.req,ortho_alpha=0.65,protection_scale=1.2)
+        tuned=dict(self.req,ortho_alpha=0.65,protection_scale=1.2,mask_gamma=1.5)
         self.assertEqual(parse_request(tuned),tuned)
         for bad_k,bad_v in (("ortho_alpha",-0.1),("ortho_alpha",1.1),("ortho_alpha",True),
-                            ("protection_scale",-0.2),("protection_scale",2.5),("protection_scale",False)):
+                            ("protection_scale",-0.2),("protection_scale",2.5),("protection_scale",False),
+                            ("mask_gamma",0.4),("mask_gamma",3.1),("mask_gamma",True)):
             with self.subTest(field=bad_k,val=bad_v),self.assertRaises(ValueError):
                 parse_request(dict(self.req,**{bad_k:bad_v}))
         with self.assertRaises(ValueError):

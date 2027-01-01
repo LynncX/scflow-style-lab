@@ -4,6 +4,7 @@ import base64
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -95,14 +96,19 @@ def validated(data):
     out = dict(image=data["image"], style=style, refs=refs, steps=steps)
     if "ortho_alpha" in data:
         a = data["ortho_alpha"]
-        if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0.0 <= float(a) <= 1.0:
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a) or not 0.0 <= float(a) <= 1.0:
             raise Problem(400, "风格强度 α 须在 0.0 至 1.0 之间。")
         out["ortho_alpha"] = round(float(a), 4)
     if "protection_scale" in data:
         ps = data["protection_scale"]
-        if isinstance(ps, bool) or not isinstance(ps, (int, float)) or not 0.0 <= float(ps) <= 2.0:
+        if isinstance(ps, bool) or not isinstance(ps, (int, float)) or not math.isfinite(ps) or not 0.0 <= float(ps) <= 2.0:
             raise Problem(400, "轮廓保护倍率须在 0.0 至 2.0 之间。")
         out["protection_scale"] = round(float(ps), 4)
+    if "mask_gamma" in data:
+        mg = data["mask_gamma"]
+        if isinstance(mg, bool) or not isinstance(mg, (int, float)) or not math.isfinite(mg) or not 0.5 <= float(mg) <= 3.0:
+            raise Problem(400, "掩码锐化指数 γ 须在 0.5 至 3.0 之间。")
+        out["mask_gamma"] = round(float(mg), 4)
     return out
 
 

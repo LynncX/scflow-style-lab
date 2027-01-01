@@ -18,7 +18,8 @@ async function run(){
     if(/^https?:/.test(url)&&!url.startsWith(host+"/"))errors.push("Off-site request");
     if(url===host+"/api/transfer"){
       const q=r.postDataJSON();
-      requests.push({keys:Object.keys(q).sort(),steps:q.steps,style:q.style,refs:q.refs.length});
+      requests.push({keys:Object.keys(q).sort(),steps:q.steps,style:q.style,refs:q.refs.length,
+        ortho_alpha:q.ortho_alpha,protection_scale:q.protection_scale});
     }
   });
   const screenshot=async name=>{
@@ -31,7 +32,7 @@ async function run(){
     return fs.readFileSync(path.join(out,file));
   };
   const ready=()=>page.waitForSelector('#livePanel[data-phase="ready"] #transfer:enabled');
-  async function transfer(name,style,refs,steps){
+  async function transfer(name,style,refs,steps,alpha=0.5,protect=1.0){
     const before=await page.getAttribute("#stage .result img","src");
     const count=requests.length;
     const response=page.waitForResponse(r=>r.url()===host+"/api/transfer",{timeout:880000});
@@ -43,11 +44,16 @@ async function run(){
     if(!r.ok())throw Error(r.status()+" "+result.error);
     await page.waitForSelector('#livePanel[data-phase="done"]',{timeout:12000});
     assert.equal(requests.length,count+1);
-    assert.deepEqual(requests[count],{keys:["image","refs","steps","style"],steps,style,refs});
+    assert.deepEqual(requests[count],{
+      keys:["image","ortho_alpha","protection_scale","refs","steps","style"],
+      steps,style,refs,ortho_alpha:alpha,protection_scale:protect
+    });
     const p=result.params;
     assert.equal(p.model_inference,true);
     assert.equal(p.precomputed,false);
     assert.equal(p.policy,steps?"live_fixed":"live_adaptive");
+    assert.ok(Math.abs(p.ortho_style_alpha-alpha)<1e-6);
+    assert.ok(Math.abs(p.protection_scale-protect)<1e-6);
     assert.equal(p.style_weights.length,refs);
     assert.ok(Math.abs(p.style_weights.reduce((a,b)=>a+b,0)-1)<1e-5);
     assert.equal(p.nfe,steps||p.calibrated_steps);
@@ -69,6 +75,8 @@ async function run(){
     const saved=JSON.parse(await download('[data-save="json"]',name+".json"));
     assert.equal(saved.output_sha256,p.output_sha256);
     assert.equal(saved.model_inference,true);
+    assert.ok(Math.abs(saved.ortho_style_alpha-alpha)<1e-6);
+    assert.ok(Math.abs(saved.protection_scale-protect)<1e-6);
     await page.click("#more");
     const pack=await download('[data-save="zip"]',name+".zip");
     assert.ok(pack.includes(bytes));
@@ -99,9 +107,12 @@ async function run(){
     await ready();
     await page.click('#stepper [data-step="2"]');
     await ready();
-    const b=await transfer("fixed","Cubism",3,2);
+    await page.locator("#liveAlpha").fill("0.65");
+    await page.locator("#liveProtect").fill("0.8");
+    const b=await transfer("fixed","Cubism",3,2,0.65,0.8);
     assert.equal(a.input_sha256,b.input_sha256);
     assert.notEqual(a.output_sha256,b.output_sha256);
+    await page.click("#reset");
     await page.setInputFiles("#files",path.join(root,"campus/34.jpg"));
     await ready();
     await page.click("#customRef");

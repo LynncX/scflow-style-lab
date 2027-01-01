@@ -2,13 +2,13 @@
 
 基于 [SCFlow](https://github.com/CompVis/SCFlow) 的图像风格迁移课程项目。工作台支持上传照片、选择或上传参考画、对比原图与结果、查看自适应决策、下载作品和参数。推理沿用已有模型权重。
 
-**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md)**
+**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md) · [第二轮探索与双滑块增强](results/opt-round2-2026-12-29/README.md)**
 
 ## 工作台如何自适应
 
 同一画派在不同照片上可以选出不同步数。模型先按内容为参考画分配权重，再根据照片结构复杂度、内容与画风的特征距离、首次预测的两端差异，在 1 至 4 步之间分配计算量。解码时沿原图轮廓保护建筑、桥梁和船等细节，允许局部造型变化。
 
-- **已有课堂演示包**　完整解压后打开 `index.html`。选择「立体主义」，依次切换荷花池、天鹅湖、银杏大道、和平楼，查看四种选步和保护区域。上传新图后，浏览器先提供本地配色预览。配置好 GPU 服务并点击「开始迁移」才运行 SCFlow。
+- **已有课堂演示包**　完整解压后打开 `index.html`。选择「立体主义」，依次切换荷花池、天鹅湖、银杏大道、和平楼，查看四种选步和保护区域。上传新图后，浏览器先提供本地配色预览。配置好 GPU 服务后可在实时面板调节**风格强度 $\alpha$（`0.20–0.80`）**与**轮廓保护倍率（`0.00–1.50×`）**（后端亦兼容可选锐化指数 `mask_gamma`），点击「开始迁移」运行 SCFlow。
 - **从源码开始**　完整工作台依赖[五组实验素材](web/README.md#从仓库启动)。仓库保留源码、冻结校准参数、逐组指标与复核工具。模型权重、原始照片、工作台大包和 SSH 配置由部署者另行准备。
 
 ### 校园实验结果
@@ -28,9 +28,13 @@
 
 ```bash
 python -B -X utf8 results/joint-2026-12-28/verify.py
+python -B -X utf8 results/server107-2026-12-18/verify.py
+python -B -X utf8 results/opt-round2-2026-12-29/analyze_inverted_policy.py
 python -B -X utf8 -m unittest discover -s joint
 python -B -X utf8 -m unittest web.test_serve
 ```
+
+> 仓库已配置 [GitHub Actions 离线核验工作流](.github/workflows/ci.yml)，在无 GPU 环境下自动执行 mock 闭环、全套单测、公开归档数据复算及前端脚本语法检查。
 
 ## 基准实验方法
 本节介绍 COCO × WikiArt 主实验的 A5 配置。校园工作台采用上文的联合方案，两组实验独立统计。
@@ -147,8 +151,6 @@ PYTHONPATH=src python src/runner.py configs/baseline_scflow.yaml \
 
 ## 后续计划
 
-- 跑通 AdaIN / StyTr² / StyleID 的真实 GPU 推理，核对与原版实现的数值等价，形成四方法公平对比表
-- 统一四个方法的预处理协议
-- 提升风格命中率：当前 Top-1 以表现主义为主、巴洛克尚未命中，目标追平单参考基线（18.0%）
-- 补充多种子与跨数据集实验，检验结果稳定性
-- 执行可选 P3 实验
+- 冻结并独立验证探索性扩展模块（`joint/experimental_policy.py` 中的反转选步 `5 - K`、锐化掩码 $M^\gamma$ 与距离自适应 $\alpha$）：在全新校园照片与大规模配对上检验跨数据集泛化性与端到端耗时
+- 提升多流派风格检索表现：核查参考画自身命中率与按流派混淆矩阵，改善非表现主义流派（立体主义、巴洛克、印象派）的首位命中率，并结合人眼盲评交叉验证
+- 持续完善多基准对比与预处理统一（8 种外部对比与校园融合结果已归档于 `codex/fusion-paper-20261230` 分支），补充多种子稳定性测试

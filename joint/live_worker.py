@@ -26,7 +26,7 @@ MAX_LINE=20*1024**2
 IDLE=900
 
 
-ALLOWED_KEYS={"image","style","refs","steps","ortho_alpha","protection_scale"}
+ALLOWED_KEYS={"image","style","refs","steps","ortho_alpha","protection_scale","mask_gamma"}
 REQUIRED_KEYS={"image","style","refs","steps"}
 
 
@@ -44,6 +44,10 @@ def parse_request(req):
         ps=req["protection_scale"]
         if isinstance(ps,bool) or not isinstance(ps,(int,float)) or not np.isfinite(ps) or not 0.0<=float(ps)<=2.0:
             raise ValueError("invalid protection_scale")
+    if "mask_gamma" in req:
+        mg=req["mask_gamma"]
+        if isinstance(mg,bool) or not isinstance(mg,(int,float)) or not np.isfinite(mg) or not 0.5<=float(mg)<=3.0:
+            raise ValueError("invalid mask_gamma")
     images=[req["image"]]
     refs=req["refs"]
     if req["style"]=="custom":
@@ -177,12 +181,15 @@ class LiveModel:
         z=pool_endpoints(*y.chunk(2,dim=-1),mode="slerp")
         alpha=float(req.get("ortho_alpha",MODEL["ortho_style_alpha"]))
         p_scale=float(req.get("protection_scale",1.0))
+        mask_gamma=float(req.get("mask_gamma",1.0))
         z=apply_ortho_style_residual(z,*x.chunk(2,dim=-1),alpha=alpha)
-        self.guard.edges=edges
+        active_edges=edges if mask_gamma==1.0 else np.power(np.clip(edges,0.0,1.0),mask_gamma,dtype=np.float32)
+        self.guard.edges=active_edges
         self.guard.strength=params["protection"]*p_scale
         params["protection"]=self.guard.strength
         params["protection_scale"]=p_scale
         params["ortho_style_alpha"]=alpha
+        params["mask_gamma"]=mask_gamma
         output=pic.with_name("output.png")
         torch.manual_seed(MODEL["seed"])
         torch.cuda.manual_seed_all(MODEL["seed"])
@@ -202,13 +209,13 @@ class LiveModel:
             im.load()
         raw=output.read_bytes()
         params.update(MODEL)
-        params.update(ortho_style_alpha=alpha,protection_scale=p_scale,
+        params.update(ortho_style_alpha=alpha,protection_scale=p_scale,mask_gamma=mask_gamma,
                       model_inference=True,precomputed=False,source="SCFlow-live",nfe=self.calls,
                       style_weights=weights.tolist(),style_id=req["style"],reference_count=len(styles),
                       elapsed_ms=round(1000*(time.monotonic()-start)),reused_initial_velocity=n>1,
                       input_sha256=sha(pic),output_sha256=hashlib.sha256(raw).hexdigest(),
                       calibration_signature=self.cfg["run_signature"],worker_sha256=sha(Path(__file__).resolve()))
-        mask=base64.b64encode(np.rint(edges*255).astype("uint8").tobytes()).decode("ascii")
+        mask=base64.b64encode(np.rint(active_edges*255).astype("uint8").tobytes()).decode("ascii")
         return dict(image=PNG+base64.b64encode(raw).decode("ascii"),params=params,mask=mask)
 
 

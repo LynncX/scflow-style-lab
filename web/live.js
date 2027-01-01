@@ -45,7 +45,8 @@ function livePanel(item){
     livePhase("done","远程 GPU 迁移完成"+seconds);
     $("#liveWeights").textContent="参考画权重　"+p.style_weights.map(w=>(w*100).toFixed(1)+"%").join(" / ");
     const alphaTxt=Number.isFinite(p.ortho_style_alpha)?` · α ${p.ortho_style_alpha.toFixed(2)}`:"";
-    notice.textContent=`反演与重绘各 ${p.ddim_per_direction} 步 · 重绘强度 ${p.sdedit_strength.toFixed(2)}${alphaTxt}`;
+    const protTxt=Number.isFinite(p.protection_scale)?` · 保护 ${p.protection_scale.toFixed(1)}×`:"";
+    notice.textContent=`反演与重绘各 ${p.ddim_per_direction} 步 · 重绘强度 ${p.sdedit_strength.toFixed(2)}${alphaTxt}${protTxt}`;
     $("#stepHint").textContent=`自动选 ${p.calibrated_steps} 步`;
     return;
   }
@@ -121,6 +122,8 @@ function validateTransfer(data,s){
     ||!budgets.includes(p.num_steps)||p.nfe!==p.num_steps||!budgets.includes(p.calibrated_steps)
     ||p.num_steps!==(s.fixed||p.calibrated_steps)||!Number.isFinite(p.difficulty_score)
     ||!Number.isFinite(p.protection)||!Number.isFinite(p.sdedit_strength)||!Number.isFinite(p.ddim_per_direction)
+    ||(p.ortho_style_alpha!==undefined&&!Number.isFinite(p.ortho_style_alpha))
+    ||(p.protection_scale!==undefined&&!Number.isFinite(p.protection_scale))
     ||!Array.isArray(p.style_weights)||p.style_weights.length!==s.refs.length||!p.style_weights.every(Number.isFinite)
     ||(data.mask&&!/^[a-zA-Z0-9+/]{12288}$/.test(data.mask)))
     throw new Error("返回的图片或模型参数不完整，请重试");
@@ -156,7 +159,9 @@ async function startTransfer(){
     await imageOf(data.image);
     if(stale())return;
     const p=data.params;
-    const id=`live_${s.photo}_${s.style}_${s.fixed?"fixed":"auto"}_${p.num_steps}${s.refs.length===3?"":"_r"+s.refs.length}`;
+    const aTag=Number.isFinite(p.ortho_style_alpha)&&Math.abs(p.ortho_style_alpha-0.5)>1e-3?`_a${Math.round(p.ortho_style_alpha*100)}`:"";
+    const pTag=Number.isFinite(p.protection_scale)&&Math.abs(p.protection_scale-1.0)>1e-3?`_p${Math.round(p.protection_scale*100)}`:"";
+    const id=`live_${s.photo}_${s.style}_${s.fixed?"fixed":"auto"}_${p.num_steps}${s.refs.length===3?"":"_r"+s.refs.length}${aTag}${pTag}`;
     current={...item,id,after:data.image,live:p,mask:data.mask};
     showCurrent();
     livePanel(current);
@@ -207,13 +212,21 @@ function initLive(){
     if(aEl)$("#liveAlphaVal").textContent=Number(aEl.value).toFixed(2);
     if(pEl)$("#liveProtectVal").textContent=`${Number(pEl.value).toFixed(1)}×`;
     if(current?.live&&!liveJob){
+      $("#livePanel").dataset.phase="ready";
       $("#transfer").hidden=false;
       $("#transfer").disabled=false;
       $("#transfer span").textContent="按新参数重生成";
     }
   };
+  const resetLiveSliders=()=>{
+    const aEl=$("#liveAlpha"), pEl=$("#liveProtect");
+    if(aEl)aEl.value="0.50";
+    if(pEl)pEl.value="1.00";
+    onSlider();
+  };
   on("#liveAlpha",onSlider,"input");
   on("#liveProtect",onSlider,"input");
+  on("#reset",resetLiveSliders);
   on("#liveMask",()=>{
     if(!current?.mask)return;
     showLiveMask=!showLiveMask;
