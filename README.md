@@ -2,7 +2,7 @@
 
 基于 [SCFlow](https://github.com/CompVis/SCFlow) 的图像风格迁移课程项目。工作台支持上传照片、选择或上传参考画、对比原图与结果、查看自适应决策、下载作品和参数。推理沿用已有模型权重。
 
-**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md) · [第二轮探索与双滑块增强](results/opt-round2-2026-12-29/README.md)**
+**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md) · [第二轮探索](results/opt-round2-2026-12-29/README.md) · [第三轮独立盲测与单因素消融](results/opt-round3-2027-01-01/README.md)**
 
 ## 工作台如何自适应
 
@@ -30,6 +30,7 @@
 python -B -X utf8 results/joint-2026-12-28/verify.py
 python -B -X utf8 results/server107-2026-12-18/verify.py
 python -B -X utf8 results/opt-round2-2026-12-29/analyze_inverted_policy.py
+python -B -X utf8 results/opt-round3-2027-01-01/verify.py
 python -B -X utf8 -m unittest discover -s joint
 python -B -X utf8 -m unittest web.test_serve
 ```
