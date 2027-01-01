@@ -40,6 +40,7 @@ jobs:
           python -B -X utf8 results/server107-2026-12-18/verify.py
           python -B -X utf8 results/opt-round2-2026-12-29/analyze_inverted_policy.py
           python -B -X utf8 results/opt-round3-2027-01-01/verify.py
+          python -B -X utf8 results/opt-round4-2027-01-02/verify.py
 
       - name: Check Web Studio JS/CJS syntax
         run: |

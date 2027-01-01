@@ -2,7 +2,7 @@
 
 基于 [SCFlow](https://github.com/CompVis/SCFlow) 的图像风格迁移课程项目。工作台支持上传照片、选择或上传参考画、对比原图与结果、查看自适应决策、下载作品和参数。推理沿用已有模型权重。
 
-**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md) · [第二轮探索](results/opt-round2-2026-12-29/README.md) · [第三轮独立盲测与单因素消融](results/opt-round3-2027-01-01/README.md)**
+**[工作台使用与构建](web/README.md) · [上传推理部署](joint/LIVE.md) · [联合自适应算法](joint/README.md) · [校园实验报告](results/joint-2026-12-28/report.md) · [第二轮探索](results/opt-round2-2026-12-29/README.md) · [第三轮独立盲测与单因素消融](results/opt-round3-2027-01-01/README.md) · [第四轮双路自注意力突破 CG-DPFlow](results/opt-round4-2027-01-02/README.md)**
 
 ## 工作台如何自适应
 
@@ -31,6 +31,7 @@ python -B -X utf8 results/joint-2026-12-28/verify.py
 python -B -X utf8 results/server107-2026-12-18/verify.py
 python -B -X utf8 results/opt-round2-2026-12-29/analyze_inverted_policy.py
 python -B -X utf8 results/opt-round3-2027-01-01/verify.py
+python -B -X utf8 results/opt-round4-2027-01-02/verify.py
 python -B -X utf8 -m unittest discover -s joint
 python -B -X utf8 -m unittest web.test_serve
 ```
@@ -152,6 +153,6 @@ PYTHONPATH=src python src/runner.py configs/baseline_scflow.yaml \
 
 ## 后续计划
 
-- 冻结并独立验证探索性扩展模块（`joint/experimental_policy.py` 中的反转选步 `5 - K`、锐化掩码 $M^\gamma$ 与距离自适应 $\alpha$）：在全新校园照片与大规模配对上检验跨数据集泛化性与端到端耗时
+- **第四轮双路自注意力扩展（CG-DPFlow）已完成独立盲测归档**：[`joint/dual_path.py`](joint/dual_path.py) 以纯非侵入式钩子将 SCFlow 全局流匹配与 U-Net 解码层轮廓门控自注意力风格 K/V 注入、钟形时序调度与频域高频锚定协同（零修改冻结哈希）；在 20 对全新未见留出校园图上全面外推「风格 × 结构 × 耗时」Pareto 前沿（详阅 [`results/opt-round4-2027-01-02/README.md`](results/opt-round4-2027-01-02/README.md)）。下一步将在新数据集上独立验证轮廓密度归一化高频锚定，消除高密纹理图的过度锁边。
 - 提升多流派风格检索表现：核查参考画自身命中率与按流派混淆矩阵，改善非表现主义流派（立体主义、巴洛克、印象派）的首位命中率，并结合人眼盲评交叉验证
 - 持续完善多基准对比与预处理统一（8 种外部对比与校园融合结果已归档于 `codex/fusion-paper-20261230` 分支），补充多种子稳定性测试
